@@ -1,0 +1,25 @@
+[project]
+name = "analysis"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anywidget>=0.9.21",
+    "ipywidgets>=8.1.8",
+    "jupyterlab>=4.5.1",
+    "matplotlib>=3.10.8",
+    "numpy>=2.3.5",
+    "pyelli[fitting]>=0.22.6",
+    "pyqt5>=5.15.11",
+    "pyqt6>=6.10.1",
+    "pyqtgraph>=0.14.0",
+    "refnx>=0.1.60",
+    "scipy>=1.16.3",
+    "lmfit>=1.3.4",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.1.0",
+]
