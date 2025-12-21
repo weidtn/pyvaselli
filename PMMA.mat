@@ -1,5 +1,7 @@
-# PMMA Material File - Cauchy Parameters
+# Material: PMMA
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
 # Format: n0, n1, n2, k0, k1, k2
-# Reference: Zhang-Mitsubishi model
-# Wavelength range: 400-1000 nm
-1.47, 47, 0, 0, 0, 0
+# Wavelength range: 200-2000 nm
+# Created with PMMA Ellipsometry GUI
+
+1.470000, 47.000000, 0.000000, 0.000000, 0.000000, 0.000000

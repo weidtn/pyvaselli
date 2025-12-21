@@ -1,5 +1,7 @@
-# SiO2 Material File - Cauchy Parameters
+# Material: SiO2
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
 # Format: n0, n1, n2, k0, k1, k2
-# Reference: Malitson model
 # Wavelength range: 200-2000 nm
-1.452, 36, 0, 0, 0, 0
+# Created with PMMA Ellipsometry GUI
+
+1.452000, 36.000000, 0.000000, 0.000000, 0.000000, 0.000000
