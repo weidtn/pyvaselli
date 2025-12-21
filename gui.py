@@ -7,100 +7,99 @@ from lmfit import minimize, fit_report
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtWidgets, QtCore, QtGui
 import sys
+from typing import List, Dict, Any, Optional, Tuple
 
 # Initialize the application
-app = QtWidgets.QApplication(sys.argv)
+app: QtWidgets.QApplication = QtWidgets.QApplication(sys.argv)
 
 # Set up PyQtGraph
 pg.setConfigOption("background", "w")
 pg.setConfigOption("foreground", "k")
 
 # Create a main window
-main_window = QtWidgets.QMainWindow()
+main_window: QtWidgets.QMainWindow = QtWidgets.QMainWindow()
 main_window.setWindowTitle("Ellipsometry Data and Fits")
 main_window.resize(1000, 600)
 
 # Create a central widget and layout
-central_widget = QtWidgets.QWidget()
+central_widget: QtWidgets.QWidget = QtWidgets.QWidget()
 main_window.setCentralWidget(central_widget)
-layout = QtWidgets.QVBoxLayout()
+layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 central_widget.setLayout(layout)
 
 # Create a plot widget
-plot_widget = pg.GraphicsLayoutWidget()
+plot_widget: pg.GraphicsLayoutWidget = pg.GraphicsLayoutWidget()
 layout.addWidget(plot_widget)
 
 # Create plots
-plot_psi = plot_widget.addPlot(title="Psi", background="w")
-plot_delta = plot_widget.addPlot(title="Delta", background="w")
+plot_psi: pg.PlotItem = plot_widget.addPlot(title="Psi", background="w")
+plot_delta: pg.PlotItem = plot_widget.addPlot(title="Delta", background="w")
 plot_widget.nextRow()
 
 # Add a button to load data
-load_button = QtWidgets.QPushButton("Load Data File")
+load_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Load Data File")
 layout.addWidget(load_button)
 
 # Add a button to start the fit
-fit_button = QtWidgets.QPushButton("Start Fit")
+fit_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Start Fit")
 fit_button.setEnabled(False)  # Disable until data is loaded
 layout.addWidget(fit_button)
 
 # Add a label to show the loaded file
-file_label = QtWidgets.QLabel("No file loaded")
+file_label: QtWidgets.QLabel = QtWidgets.QLabel("No file loaded")
 layout.addWidget(file_label)
 
 # Add layer management controls
-layer_controls_group = QtWidgets.QGroupBox("Layer Stack (Drag to Reorder)")
-layer_controls_layout = QtWidgets.QVBoxLayout()
+layer_controls_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Layer Stack (Drag to Reorder)")
+layer_controls_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 layer_controls_group.setLayout(layer_controls_layout)
 layout.addWidget(layer_controls_group)
 
 # Layer list and controls
-layer_list_widget = QtWidgets.QListWidget()
+layer_list_widget: QtWidgets.QListWidget = QtWidgets.QListWidget()
 layer_list_widget.setDragDropMode(QtWidgets.QListWidget.DragDropMode.InternalMove)
 layer_list_widget.setSelectionMode(QtWidgets.QListWidget.SelectionMode.SingleSelection)
 layer_list_widget.setAcceptDrops(True)
 layer_list_widget.setDropIndicatorShown(True)
 layer_controls_layout.addWidget(layer_list_widget)
 
-layer_controls = QtWidgets.QHBoxLayout()
+layer_controls: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
 layer_controls_layout.addLayout(layer_controls)
 
-add_layer_button = QtWidgets.QPushButton("Add Layer")
+add_layer_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Add Layer")
 layer_controls.addWidget(add_layer_button)
 
-remove_layer_button = QtWidgets.QPushButton("Remove Layer")
+remove_layer_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Remove Layer")
 layer_controls.addWidget(remove_layer_button)
 
 # Add layer stack visualization
-stack_visualization = QtWidgets.QLabel()
+stack_visualization: QtWidgets.QLabel = QtWidgets.QLabel()
 stack_visualization.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 stack_visualization.setStyleSheet("font-weight: bold; padding: 10px;")
 layer_controls_layout.addWidget(stack_visualization)
 
 # Add hint about layer order
-hint_label = QtWidgets.QLabel("💡 Hint: Add layers from bottom (substrate) to top (air)")
+hint_label: QtWidgets.QLabel = QtWidgets.QLabel("💡 Hint: Add layers from bottom (substrate) to top (air)")
 hint_label.setStyleSheet("font-style: italic; color: #666; padding: 5px;")
 hint_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 layer_controls_layout.addWidget(hint_label)
 
 # Parameter configuration panel (will be updated dynamically)
-params_group = QtWidgets.QGroupBox("Layer Parameters")
-params_layout = QtWidgets.QVBoxLayout()
+params_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Layer Parameters")
+params_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 params_group.setLayout(params_layout)
 layout.addWidget(params_group)
 
 # Add save material button to main interface
-save_material_button = QtWidgets.QPushButton("💾 Save Current Material")
+save_material_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Current Material")
 save_material_button.setStyleSheet("padding: 8px; font-size: 12px;")
 layout.addWidget(save_material_button)
 
 # Add save results button to main interface
-save_results_button = QtWidgets.QPushButton("💾 Save Results (Plots and Fits)")
+save_results_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Results (Plots and Fits)")
 save_results_button.setStyleSheet("padding: 8px; font-size: 12px;")
 save_results_button.setEnabled(False)  # Disable until fit is complete
 layout.addWidget(save_results_button)
-
-
 
 # Show the main window
 main_window.show()
@@ -112,32 +111,31 @@ pg.setConfigOptions(antialias=True)
 pg.setConfigOptions(background="w", foreground="k")
 
 # Initialize data variables
-data = None
-phis = None
-lbda = None
+data: Optional[Any] = None
+phis: Optional[Any] = None
+lbda: Optional[Any] = None
 
 # Store plot curves for updating
-psi_curves = []
-delta_curves = []
+psi_curves: List[Any] = []
+delta_curves: List[Any] = []
 
 # Initialize parameters and layers
-params = ParamsHist()
-layers = []  # List to store layer information
+params: ParamsHist = ParamsHist()
+layers: List[Dict[str, Any]] = []  # List to store layer information
 
 # Initialize materials globally
-rii_db = elli.db.RII()
-Si = rii_db.get_mat("Si", "Schinke")
-materials = {
+rii_db: elli.db.RII = elli.db.RII()
+Si: Any = rii_db.get_mat("Si", "Schinke")
+materials: Dict[str, Any] = {
     "SiO2": rii_db.get_mat("SiO2", "Malitson"),
     "PMMA": rii_db.get_mat("poly(methyl_methacrylate)", "Zhang-Mitsubishi"),
     "Si": Si
 }
 
-# Function to add a layer
-def add_layer(material_name="PMMA", thickness=1000, cauchy_params=None):
+def add_layer(material_name: str = "PMMA", thickness: float = 1000, cauchy_params: Optional[Tuple[float, ...]] = None) -> Dict[str, Any]:
     """Add a new layer to the system"""
-    layer_id = len(layers) + 1
-    layer = {
+    layer_id: int = len(layers) + 1
+    layer: Dict[str, Any] = {
         "id": layer_id,
         "material": material_name,
         "thickness": thickness,
@@ -179,20 +177,15 @@ def add_layer(material_name="PMMA", thickness=1000, cauchy_params=None):
     layers.append(layer)
     return layer
 
-# Function to remove a layer
-def remove_layer(layer_id):
+def remove_layer(layer_id: int) -> None:
     """Remove a layer from the system"""
     global layers
     layers = [layer for layer in layers if layer["id"] != layer_id]
-    # Note: In a full implementation, we would also need to remove the parameters from params
 
-# Start with no layers - user will add them
-# layers = []  # Already initialized as empty list above
-
-# Function to load data
-def load_data():
+def load_data() -> None:
+    """Load data from a file"""
     global data, phis, lbda
-    file_dialog = QtWidgets.QFileDialog()
+    file_dialog: QtWidgets.QFileDialog = QtWidgets.QFileDialog()
     file_path, _ = file_dialog.getOpenFileName(
         main_window,
         "Open Data File",
@@ -208,23 +201,19 @@ def load_data():
         print(f"Data loaded from {file_path}")
         plot_data()
 
-# Connect the load button
-# load_button.clicked.connect(load_data)  # Removed to avoid duplicate connections
-
-
-def model(lbda, angle, params):
+def model(lbda: Any, angle: Any, params: Any) -> Any:
     """Build the optical model from current layers"""
     return build_model_from_layers(lbda, angle, params).evaluate(
         lbda, angle, solver=elli.Solver2x2
     )
 
-
-def angular_diff(measured, computed):
+def angular_diff(measured: Any, computed: Any) -> Any:
+    """Calculate angular difference"""
     diff = np.abs(measured - computed)
     return np.minimum(diff, 180 - diff)  # wrap to smallest interval
 
-
-def fit_function(params, lbda, data):
+def fit_function(params: Any, lbda: Any, data: Any) -> Any:
+    """Fit function for optimization"""
     residual = []
 
     for i, phi_i in enumerate(phis):
@@ -248,13 +237,12 @@ def fit_function(params, lbda, data):
 
     return np.concatenate(residual)
 
-
 # Global variables for live fit curves
-live_psi_curves = []
-live_delta_curves = []
-fit_iteration = 0
+live_psi_curves: List[Any] = []
+live_delta_curves: List[Any] = []
+fit_iteration: int = 0
 
-def update_live_fit(params):
+def update_live_fit(params: Any) -> None:
     """Callback function to update fit curves during optimization"""
     global live_psi_curves, live_delta_curves, fit_iteration
     
@@ -311,7 +299,8 @@ def update_live_fit(params):
     except Exception as e:
         print(f"Error updating live fit: {e}")
 
-def perform_fit():
+def perform_fit() -> None:
+    """Perform the fit with live updates"""
     global fit_iteration, live_psi_curves, live_delta_curves
     
     # Reset fit iteration counter and clear any existing live curves
@@ -337,7 +326,7 @@ def perform_fit():
                    iter_cb=lambda params, nfev, resid, *args, **kwargs: update_live_fit(params))
     
     print(fit_report(out))
-
+    
     # Clear live fit curves
     for curve in live_psi_curves:
         plot_psi.removeItem(curve)
@@ -345,21 +334,21 @@ def perform_fit():
         plot_delta.removeItem(curve)
     live_psi_curves = []
     live_delta_curves = []
-
+    
     # Update GUI with final fit results and change color to light green
     update_gui_with_fit_results(out.params)
     
     # Enable save results button after fit is complete
     save_results_button.setEnabled(True)
-
+    
     # Generate final fits for each angle
     fit_1 = model(lbda, phis[0], out.params)
     fit_2 = model(lbda, phis[1], out.params)
     fit_3 = model(lbda, phis[2], out.params)
-
+    
     # Define colors for plotting
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c"]
-
+    
     # Clear existing fit curves
     global psi_curves, delta_curves
     for curve in psi_curves:
@@ -368,7 +357,7 @@ def perform_fit():
         plot_delta.removeItem(curve)
     psi_curves = []
     delta_curves = []
-
+    
     # Plot the final fits for psi and delta
     fits = [fit_1, fit_2, fit_3]
     for i, phi in enumerate(phis):
@@ -393,12 +382,12 @@ def perform_fit():
         )
         delta_curves.append(delta_curve)
 
-# Define colors for plotting
-colors = ["#1f77b4", "#ff7f0e", "#2ca02c"]
-
-# Function to plot data
-def plot_data():
+def plot_data() -> None:
+    """Plot the data"""
     if data is not None and phis is not None:
+        # Define colors for plotting
+        colors = ["#1f77b4", "#ff7f0e", "#2ca02c"]
+        
         plot_psi.clear()
         plot_delta.clear()
         for i, phi in enumerate(phis):
@@ -419,8 +408,7 @@ def plot_data():
                 name=f"Data Δ {phi}°",
             )
 
-# Function to update layer list in GUI
-def update_layer_list():
+def update_layer_list() -> None:
     """Update the layer list widget with current layers"""
     layer_list_widget.clear()
     
@@ -431,10 +419,8 @@ def update_layer_list():
     # Update stack visualization
     update_stack_visualization()
 
-# Function to handle layer reordering via drag and drop
-def on_layer_reordered():
+def on_layer_reordered() -> None:
     """Update the layers list when items are reordered via drag and drop"""
-    # Declare global layers at the beginning
     global layers
     
     # Get the current order from the list widget
@@ -456,8 +442,7 @@ def on_layer_reordered():
     print(f"Layer order updated: {[layer['id'] for layer in layers]}")
     update_stack_visualization()
 
-# Function to update stack visualization
-def update_stack_visualization():
+def update_stack_visualization() -> None:
     """Update the visual representation of the layer stack"""
     if not layers:
         stack_visualization.setText("🟥 Substrate | Air 🟦")
@@ -474,34 +459,36 @@ def update_stack_visualization():
     
     stack_visualization.setText(" | ".join(stack_parts))
 
-# Function to create parameter widgets for a layer
-def connect_parameter_signals(layer):
+def connect_parameter_signals(layer: Dict[str, Any]) -> None:
     """Connect widget signals to update global parameters"""
     for param_name, widgets in layer['widgets'].items():
-        def make_value_updater(name, value_widget):
+        def make_value_updater(name: str, value_widget: QtWidgets.QLineEdit):
             def updater():
                 try:
                     params[name].value = float(value_widget.text())
-                except ValueError: pass
+                except ValueError:
+                    pass
             return updater
         
-        def make_vary_updater(name, vary_widget):
-            def updater(state):
+        def make_vary_updater(name: str, vary_widget: QtWidgets.QCheckBox):
+            def updater(state: int):
                 params[name].vary = bool(state)  # Convert to boolean
             return updater
         
-        def make_min_updater(name, min_widget):
+        def make_min_updater(name: str, min_widget: QtWidgets.QLineEdit):
             def updater():
                 try:
                     params[name].min = float(min_widget.text())
-                except ValueError: pass
+                except ValueError:
+                    pass
             return updater
         
-        def make_max_updater(name, max_widget):
+        def make_max_updater(name: str, max_widget: QtWidgets.QLineEdit):
             def updater():
                 try:
                     params[name].max = float(max_widget.text())
-                except ValueError: pass
+                except ValueError:
+                    pass
             return updater
         
         widgets['value'].editingFinished.connect(make_value_updater(param_name, widgets['value']))
@@ -509,7 +496,8 @@ def connect_parameter_signals(layer):
         widgets['min'].editingFinished.connect(make_min_updater(param_name, widgets['min']))
         widgets['max'].editingFinished.connect(make_max_updater(param_name, widgets['max']))
 
-def update_bound(param_name, bound_type):
+def update_bound(param_name: str, bound_type: str) -> None:
+    """Update parameter bounds"""
     try:
         widgets = None
         # Find widgets for this parameter
@@ -523,16 +511,15 @@ def update_bound(param_name, bound_type):
             
             if bound_type == 'min':
                 params[param_name].min = bound_value
-                # Don't change the value field - only update the bound
             elif bound_type == 'max':
                 params[param_name].max = bound_value
-                # Don't change the value field - only update the bound
-    except ValueError: pass
+    except ValueError:
+        pass
 
-def create_layer_parameter_widgets(layer):
+def create_layer_parameter_widgets(layer: Dict[str, Any]) -> QtWidgets.QGroupBox:
     """Create parameter input widgets for a layer"""
-    layer_params_group = QtWidgets.QGroupBox(f"Layer {layer['id']}: {layer['material']}")
-    layer_params_layout = QtWidgets.QFormLayout()
+    layer_params_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox(f"Layer {layer['id']}: {layer['material']}")
+    layer_params_layout: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
     layer_params_group.setLayout(layer_params_layout)
     
     layer['widgets'] = {}
@@ -542,19 +529,19 @@ def create_layer_parameter_widgets(layer):
         param = params[param_name]
         
         if param_name.endswith('_d'):  # Thickness parameter
-            thickness_row = QtWidgets.QHBoxLayout()
-            value_widget = QtWidgets.QLineEdit(str(param.value))
+            thickness_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+            value_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.value))
             thickness_row.addWidget(value_widget)
             
-            vary_checkbox = QtWidgets.QCheckBox("Vary")
+            vary_checkbox: QtWidgets.QCheckBox = QtWidgets.QCheckBox("Vary")
             vary_checkbox.setChecked(param.vary)
             thickness_row.addWidget(vary_checkbox)
             
-            min_widget = QtWidgets.QLineEdit(str(param.min))
+            min_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.min))
             thickness_row.addWidget(QtWidgets.QLabel("Min:"))
             thickness_row.addWidget(min_widget)
             
-            max_widget = QtWidgets.QLineEdit(str(param.max))
+            max_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.max))
             thickness_row.addWidget(QtWidgets.QLabel("Max:"))
             thickness_row.addWidget(max_widget)
             
@@ -567,19 +554,19 @@ def create_layer_parameter_widgets(layer):
                 'max': max_widget
             }
         else:
-            param_row = QtWidgets.QHBoxLayout()
-            value_widget = QtWidgets.QLineEdit(str(param.value))
+            param_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+            value_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.value))
             param_row.addWidget(value_widget)
             
-            vary_checkbox = QtWidgets.QCheckBox("Vary")
+            vary_checkbox: QtWidgets.QCheckBox = QtWidgets.QCheckBox("Vary")
             vary_checkbox.setChecked(param.vary)
             param_row.addWidget(vary_checkbox)
             
-            min_widget = QtWidgets.QLineEdit(str(param.min))
+            min_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.min))
             param_row.addWidget(QtWidgets.QLabel("Min:"))
             param_row.addWidget(min_widget)
             
-            max_widget = QtWidgets.QLineEdit(str(param.max))
+            max_widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(param.max))
             param_row.addWidget(QtWidgets.QLabel("Max:"))
             param_row.addWidget(max_widget)
             
@@ -597,8 +584,7 @@ def create_layer_parameter_widgets(layer):
     
     return layer_params_group
 
-# Function to update GUI with fit results
-def update_gui_with_fit_results(fit_params):
+def update_gui_with_fit_results(fit_params: Any) -> bool:
     """Update GUI parameter widgets with fit results and change color to light green"""
     try:
         for layer in layers:
@@ -628,6 +614,7 @@ def update_gui_with_fit_results(fit_params):
                         # Also update the global params object
                         if param_name in params:
                             params[param_name].value = fit_param.value
+                            params[param_name].vary = fit_param.vary
                     except RuntimeError:
                         # Widget was deleted during the fit
                         continue
@@ -638,8 +625,7 @@ def update_gui_with_fit_results(fit_params):
         print(f"Error updating GUI with fit results: {e}")
         return False
 
-# Function to update parameters from GUI
-def update_parameters():
+def update_parameters() -> bool:
     """Update parameters from GUI widgets with proper error handling"""
     try:
         for layer in layers:
@@ -663,16 +649,16 @@ def update_parameters():
                     try:
                         # Debug: Print current widget values
                         print(f"Updating {param_name}: widget_value={widgets['value'].text()}, current_param_value={param.value}")
-                        
+
                         # Update parameter values - make sure we're reading from the value widget, not min
                         param.value = float(widgets['value'].text())
                         param.vary = widgets['vary'].isChecked()
                         param.min = float(widgets['min'].text())
                         param.max = float(widgets['max'].text())
-                        
+
                         # Debug: Print updated values
                         print(f"Updated {param_name}: value={param.value}, vary={param.vary}, min={param.min}, max={param.max}")
-                        
+
                     except ValueError as e:
                         print(f"Error updating {param_name}: {e}")
                         continue
@@ -683,8 +669,7 @@ def update_parameters():
         print(f"Error updating parameters: {e}")
         return False
 
-# Function to handle layer selection
-def on_layer_selected():
+def on_layer_selected() -> None:
     """Handle layer selection and update parameter panel with state preservation"""
     # Store current parameter values before clearing
     current_params = {}
@@ -738,12 +723,16 @@ def on_layer_selected():
                         widgets['vary'].setChecked(param.vary)
                         widgets['min'].setText(f"{param.min:.6f}")
                         widgets['max'].setText(f"{param.max:.6f}")
-                        
+
                         # Debug output to verify we're using the right values
                         print(f"Restoring {param_name}: value={param.value}, min={param.min}, max={param.max}")
-                        
+
                         # Preserve any color styling that was applied (like fit result highlighting)
-                        # Don't override the style sheet if it was set by fit results
+                        # Apply green background if this parameter was varied in the fit
+                        if param.vary:
+                            widgets['value'].setStyleSheet("background-color: #C8E6C9;")
+                        else:
+                            widgets['value'].setStyleSheet("")
                     except RuntimeError:
                         # Widget was deleted
                         continue
@@ -755,44 +744,48 @@ def on_layer_selected():
                         widgets['vary'].setChecked(layer_param.vary)
                         widgets['min'].setText(f"{layer_param.min:.6f}")
                         widgets['max'].setText(f"{layer_param.max:.6f}")
-                        
+
                         # Debug output
                         print(f"Initializing {param_name} from layer: value={layer_param.value}, min={layer_param.min}, max={layer_param.max}")
+                        
+                        # Apply green background if this parameter was varied in the fit
+                        if layer_param.vary:
+                            widgets['value'].setStyleSheet("background-color: #C8E6C9;")
+                        else:
+                            widgets['value'].setStyleSheet("")
             
             # Debug: Print all widgets that were created
             print(f"Created widgets for layer {selected_layer['id']}:")
             for param_name, widgets in selected_layer['widgets'].items():
                 print(f"  {param_name}: value={widgets['value'].text()}, vary={widgets['vary'].isChecked()}, min={widgets['min'].text()}, max={widgets['max'].text()}")
 
-# Function to check if layer stack has materials
-def check_layer_stack():
+def check_layer_stack() -> bool:
     """Check if layer stack has materials and update fit button state"""
     has_materials = len(layers) > 0
     fit_button.setEnabled(has_materials)
     print(f"Layer stack check: {len(layers)} layers, fit button enabled: {has_materials}")
     return has_materials
 
-# Function to add a new layer
-def add_new_layer():
+def add_new_layer() -> None:
     """Add a new layer to the system - either load from file or create new Cauchy model"""
     # Create a dialog to choose between loading file or creating new model
-    choice_dialog = QtWidgets.QDialog(main_window)
+    choice_dialog: QtWidgets.QDialog = QtWidgets.QDialog(main_window)
     choice_dialog.setWindowTitle("Add New Layer")
     choice_dialog.setModal(True)
     
-    layout = QtWidgets.QVBoxLayout()
+    layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
     choice_dialog.setLayout(layout)
     
     # Add title
-    title_label = QtWidgets.QLabel("Choose how to add the layer:")
+    title_label: QtWidgets.QLabel = QtWidgets.QLabel("Choose how to add the layer:")
     title_label.setStyleSheet("font-weight: bold; font-size: 14px;")
     layout.addWidget(title_label)
     
     # Add buttons for the two options
-    load_file_button = QtWidgets.QPushButton("📄 Load from Material File")
+    load_file_button: QtWidgets.QPushButton = QtWidgets.QPushButton("📄 Load from Material File")
     load_file_button.setStyleSheet("padding: 10px; font-size: 12px;")
     
-    create_new_button = QtWidgets.QPushButton("✨ Create New Cauchy Model")
+    create_new_button: QtWidgets.QPushButton = QtWidgets.QPushButton("✨ Create New Cauchy Model")
     create_new_button.setStyleSheet("padding: 10px; font-size: 12px;")
     
     layout.addWidget(load_file_button)
@@ -802,7 +795,7 @@ def add_new_layer():
     def load_from_file():
         choice_dialog.accept()
         # Create file dialog to select material file
-        file_dialog = QtWidgets.QFileDialog()
+        file_dialog: QtWidgets.QFileDialog = QtWidgets.QFileDialog()
         file_path, _ = file_dialog.getOpenFileName(
             main_window,
             "Select Material File",
@@ -852,63 +845,61 @@ def add_new_layer():
     def create_new_model():
         choice_dialog.accept()
         # Create dialog for new Cauchy model
-        model_dialog = QtWidgets.QDialog(main_window)
+        model_dialog: QtWidgets.QDialog = QtWidgets.QDialog(main_window)
         model_dialog.setWindowTitle("Create New Cauchy Model")
         model_dialog.setModal(True)
         
-        model_layout = QtWidgets.QVBoxLayout()
+        model_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
         model_dialog.setLayout(model_layout)
         
         # Material name
-        name_layout = QtWidgets.QHBoxLayout()
-        name_label = QtWidgets.QLabel("Material Name:")
-        name_edit = QtWidgets.QLineEdit("Custom")
+        name_layout: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+        name_label: QtWidgets.QLabel = QtWidgets.QLabel("Material Name:")
+        name_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("Custom")
         name_layout.addWidget(name_label)
         name_layout.addWidget(name_edit)
         model_layout.addLayout(name_layout)
         
         # Thickness
-        thickness_layout = QtWidgets.QHBoxLayout()
-        thickness_label = QtWidgets.QLabel("Thickness (nm):")
-        thickness_edit = QtWidgets.QLineEdit("500")
+        thickness_layout: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+        thickness_label: QtWidgets.QLabel = QtWidgets.QLabel("Thickness (nm):")
+        thickness_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("500")
         thickness_layout.addWidget(thickness_label)
         thickness_layout.addWidget(thickness_edit)
         model_layout.addLayout(thickness_layout)
         
         # Cauchy parameters
-        params_layout = QtWidgets.QGridLayout()
+        params_layout: QtWidgets.QGridLayout = QtWidgets.QGridLayout()
         params_layout.addWidget(QtWidgets.QLabel("n0:"), 0, 0)
-        n0_edit = QtWidgets.QLineEdit("1.47")
+        n0_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("1.47")
         params_layout.addWidget(n0_edit, 0, 1)
         
         params_layout.addWidget(QtWidgets.QLabel("n1:"), 1, 0)
-        n1_edit = QtWidgets.QLineEdit("47")
+        n1_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("47")
         params_layout.addWidget(n1_edit, 1, 1)
         
         params_layout.addWidget(QtWidgets.QLabel("n2:"), 2, 0)
-        n2_edit = QtWidgets.QLineEdit("0")
+        n2_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("0")
         params_layout.addWidget(n2_edit, 2, 1)
         
         params_layout.addWidget(QtWidgets.QLabel("k0:"), 3, 0)
-        k0_edit = QtWidgets.QLineEdit("0")
+        k0_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("0")
         params_layout.addWidget(k0_edit, 3, 1)
         
         params_layout.addWidget(QtWidgets.QLabel("k1:"), 4, 0)
-        k1_edit = QtWidgets.QLineEdit("0")
+        k1_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("0")
         params_layout.addWidget(k1_edit, 4, 1)
         
         params_layout.addWidget(QtWidgets.QLabel("k2:"), 5, 0)
-        k2_edit = QtWidgets.QLineEdit("0")
+        k2_edit: QtWidgets.QLineEdit = QtWidgets.QLineEdit("0")
         params_layout.addWidget(k2_edit, 5, 1)
         
         model_layout.addLayout(params_layout)
         
-
-        
         # Buttons
-        button_layout = QtWidgets.QHBoxLayout()
-        ok_button = QtWidgets.QPushButton("Create")
-        cancel_button = QtWidgets.QPushButton("Cancel")
+        button_layout: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+        ok_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Create")
+        cancel_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Cancel")
         button_layout.addWidget(ok_button)
         button_layout.addWidget(cancel_button)
         model_layout.addLayout(button_layout)
@@ -952,8 +943,7 @@ def add_new_layer():
     # Show choice dialog
     choice_dialog.exec()
 
-# Function to save current material parameters
-def save_current_material():
+def save_current_material() -> None:
     """Save the currently selected layer's material parameters to a file"""
     try:
         # Get the currently selected layer
@@ -990,7 +980,7 @@ def save_current_material():
         cauchy_params = (n0, n1, n2, k0, k1, k2)
         
         # Create file dialog to save material file
-        file_dialog = QtWidgets.QFileDialog()
+        file_dialog: QtWidgets.QFileDialog = QtWidgets.QFileDialog()
         file_path, _ = file_dialog.getSaveFileName(
             main_window,
             "Save Material File",
@@ -1019,8 +1009,7 @@ def save_current_material():
         print(f"Error saving material: {e}")
         QtWidgets.QMessageBox.warning(main_window, "Save Error", f"Failed to save material: {e}")
 
-# Function to remove selected layer
-def remove_selected_layer():
+def remove_selected_layer() -> None:
     """Remove the selected layer from the system"""
     selected_items = layer_list_widget.selectedItems()
     if selected_items:
@@ -1040,8 +1029,7 @@ def remove_selected_layer():
         
         print("Layer removed successfully")
 
-# Function to save results (plots and fits) to a file
-def save_results():
+def save_results() -> None:
     """Save the current results (plots and fits) to a file"""
     try:
         # Get the base filename from the loaded data file
@@ -1056,7 +1044,7 @@ def save_results():
         default_file_path = f"./results_{base_name}.txt"
         
         # Create file dialog to save results
-        file_dialog = QtWidgets.QFileDialog()
+        file_dialog: QtWidgets.QFileDialog = QtWidgets.QFileDialog()
         file_path, _ = file_dialog.getSaveFileName(
             main_window,
             "Save Results",
@@ -1102,7 +1090,7 @@ def save_results():
                 
                 for i, phi in enumerate(phis):
                     f.write(f"\nAngle: {phi}°\n")
-                    f.write("Wavelength(nm)	Psi_Data	Psi_Fit	Delta_Data	Delta_Fit\n")
+                    f.write("Wavelength(nm)    Psi_Data    Psi_Fit    Delta_Data    Delta_Fit\n")
                     
                     wavelengths = data.loc[phi].index.get_level_values("Wavelength").to_numpy()
                     measured_psi = data.loc[(phi, "Ψ")].to_numpy()
@@ -1118,8 +1106,8 @@ def save_results():
                     phased_fit_delta = np.abs(phased_fit_delta)
                     
                     for j, wavelength in enumerate(wavelengths):
-                        f.write(f"{wavelength:.2f}	{measured_psi[j]:.6f}	{fit_psi[j]:.6f}	{measured_delta[j]:.6f}	{phased_fit_delta[j]:.6f}\n")
-            
+                        f.write(f"{wavelength:.2f}    {measured_psi[j]:.6f}    {fit_psi[j]:.6f}    {measured_delta[j]:.6f}    {phased_fit_delta[j]:.6f}\n")
+        
         print(f"Results saved to: {file_path}")
         QtWidgets.QMessageBox.information(main_window, "Results Saved", f"Results saved successfully to:\n{file_path}")
         
@@ -1130,8 +1118,7 @@ def save_results():
         print(f"Error saving results: {e}")
         QtWidgets.QMessageBox.warning(main_window, "Save Error", f"Failed to save results: {e}")
 
-# Function to save plots as PNG files
-def save_plots_as_png():
+def save_plots_as_png() -> None:
     """Save the current plots as a single PNG file using Qt's screenshot functionality"""
     try:
         # Get the base filename from the loaded data file
@@ -1166,8 +1153,7 @@ def save_plots_as_png():
         traceback.print_exc()
         QtWidgets.QMessageBox.warning(main_window, "PNG Save Error", f"Failed to save plots as PNG: {e}")
 
-# Function to update the model with current layers
-def build_model_from_layers(lbda, angle, params):
+def build_model_from_layers(lbda: Any, angle: Any, params: Any) -> Any:
     """Build the optical model from current layers"""
     layer_objects = []
     
