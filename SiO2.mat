@@ -1,0 +1,5 @@
+# SiO2 Material File - Cauchy Parameters
+# Format: n0, n1, n2, k0, k1, k2
+# Reference: Malitson model
+# Wavelength range: 200-2000 nm
+1.452, 36, 0, 0, 0, 0
