@@ -62,6 +62,14 @@ Everything the CLI can do is in the window (left: controls, right: plots and res
 
 Scripted/headless use: `gui.run_auto_fit(path, preset, outdir="results")` loads, fits and saves the same way.
 
+**Window layout / small screens.** The controls (left) and the plots + results box (right) sit in a splitter:
+drag the handle to share the width, or drag it fully left to collapse the controls (drag back to reopen). The
+control column scrolls (vertically, and horizontally when it is very narrow), and so does the results box, so Start
+Fit, Save Results and all flags stay reachable. The plots keep a readable minimum (about 400×280 px). The window
+starts at 1280×800 (or the screen size if smaller) and can shrink to about 500×400. On exit the window geometry, size and splitter
+position are saved (`QSettings` "pyvaselli"/"gui", on Linux `~/.config/pyvaselli/gui.conf`) and restored at the
+next start.
+
 ## Automatic fit (`pyvaselli-fit`)
 
 ```bash

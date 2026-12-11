@@ -34,10 +34,13 @@ pg.setConfigOptions(antialias=True)
 # Create a main window
 main_window: QtWidgets.QMainWindow = QtWidgets.QMainWindow()
 main_window.setWindowTitle("pyvaselli — Ellipsometry Data and Fits")
-main_window.resize(1500, 950)
+_screen = app.primaryScreen().availableGeometry()
+main_window.resize(min(1280, _screen.width()), min(800, _screen.height()))  # default, capped to the screen
+SETTINGS = ("pyvaselli", "gui")  # QSettings organisation/application: geometry, window size, splitter sizes
 
-# Left: controls (scrollable), right: plots + fit results
+# Left: controls (scrollable, collapsible), right: plots + fit results (never collapsed)
 splitter: QtWidgets.QSplitter = QtWidgets.QSplitter()
+splitter.setChildrenCollapsible(True)
 main_window.setCentralWidget(splitter)
 central_widget: QtWidgets.QWidget = QtWidgets.QWidget()
 layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
@@ -45,24 +48,28 @@ central_widget.setLayout(layout)
 controls_scroll: QtWidgets.QScrollArea = QtWidgets.QScrollArea()
 controls_scroll.setWidgetResizable(True)
 controls_scroll.setWidget(central_widget)
-controls_scroll.setMinimumWidth(640)
 splitter.addWidget(controls_scroll)
 right_widget: QtWidgets.QWidget = QtWidgets.QWidget()
 right_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout(right_widget)
 splitter.addWidget(right_widget)
-splitter.setStretchFactor(1, 1)
-splitter.setSizes([700, 800])
+splitter.setStretchFactor(0, 1)  # on shrinking, the scrollable controls give up width too, not only the plots
+splitter.setStretchFactor(1, 3)
+splitter.setCollapsible(0, True)
+splitter.setCollapsible(1, False)
+splitter.setSizes([480, 800])
 
 # Plots: Ψ and folded Δ (data + model), χ² vs top-layer thickness from the grid scan
 legend_label: QtWidgets.QLabel = QtWidgets.QLabel("")  # legend outside the plots, so it never covers data
 legend_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+legend_label.setWordWrap(True)
 right_layout.addWidget(legend_label)
 plot_widget: pg.GraphicsLayoutWidget = pg.GraphicsLayoutWidget()
-right_layout.addWidget(plot_widget, stretch=1)
+plot_widget.setMinimumSize(400, 280)  # plots stay readable; at very small sizes collapse the controls instead
+right_layout.addWidget(plot_widget, stretch=4)
 plot_psi: pg.PlotItem = plot_widget.addPlot(title="Ψ (deg)")
 plot_delta: pg.PlotItem = plot_widget.addPlot(title="Δ folded 0–180 (deg)")
 plot_widget.nextRow()
-plot_chi: pg.PlotItem = plot_widget.addPlot(title="χ²/N vs top-layer d (grid scan, other parameters at start values)",
+plot_chi: pg.PlotItem = plot_widget.addPlot(title="χ²/N vs top-layer d (grid scan)",
                                             colspan=2)
 plot_chi.setLogMode(y=True)
 for _p in (plot_psi, plot_delta):
@@ -71,8 +78,14 @@ results_label: QtWidgets.QLabel = QtWidgets.QLabel("No fit yet.")
 results_label.setWordWrap(True)
 results_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
 results_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-results_label.setStyleSheet("padding: 6px; background: #fafafa; border: 1px solid #ccc;")
-right_layout.addWidget(results_label)
+results_label.setStyleSheet("padding: 6px; background: #fafafa;")
+results_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
+results_scroll: QtWidgets.QScrollArea = QtWidgets.QScrollArea()  # long flag lists scroll instead of crushing plots
+results_scroll.setWidgetResizable(True)
+results_scroll.setWidget(results_label)
+results_scroll.setMinimumHeight(70)
+results_scroll.setMaximumHeight(190)
+right_layout.addWidget(results_scroll, stretch=1)
 plot_widget.ci.layout.setRowStretchFactor(0, 3)
 plot_widget.ci.layout.setRowStretchFactor(1, 2)
 
@@ -91,15 +104,16 @@ preset_row.addWidget(QtWidgets.QLabel("Stack preset:"))
 preset_box: QtWidgets.QComboBox = QtWidgets.QComboBox()
 preset_box.addItems(pv_stack.list_presets())
 preset_row.addWidget(preset_box, stretch=1)
-reset_preset_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Reset to preset")
-preset_row.addWidget(reset_preset_button)
-save_stack_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Save Stack…")
-preset_row.addWidget(save_stack_button)
 layout.addLayout(preset_row)
+preset_buttons_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()  # own row: keeps the control column narrow
+reset_preset_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Reset to preset")
+preset_buttons_row.addWidget(reset_preset_button)
+save_stack_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Save Stack…")
+preset_buttons_row.addWidget(save_stack_button)
+layout.addLayout(preset_buttons_row)
 
 # Add layer management controls
-layer_controls_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox(
-    "Layer Stack: listed bottom (substrate) → top (air), drag to reorder")
+layer_controls_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Layer Stack (bottom → top, drag to reorder)")
 layer_controls_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 layer_controls_group.setLayout(layer_controls_layout)
 layout.addWidget(layer_controls_group)
@@ -108,7 +122,7 @@ substrate_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
 substrate_row.addWidget(QtWidgets.QLabel("Substrate:"))
 substrate_box: QtWidgets.QComboBox = QtWidgets.QComboBox()
 substrate_row.addWidget(substrate_box, stretch=1)
-substrate_row.addWidget(QtWidgets.QLabel("Ambient: air (n = 1)"))
+substrate_row.addWidget(QtWidgets.QLabel("Ambient: air"))
 layer_controls_layout.addLayout(substrate_row)
 
 # Layer list and controls
@@ -148,6 +162,7 @@ layer_controls_layout.addWidget(hint_label)
 # Parameter configuration panel for the selected layer (rebuilt on selection)
 params_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Layer Parameters")
 params_form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
+params_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)  # label above field when narrow
 params_group.setLayout(params_form)
 layout.addWidget(params_group)
 
@@ -171,15 +186,17 @@ def _hbox(*widgets: QtWidgets.QWidget) -> QtWidgets.QWidget:
     return w
 
 
-fit_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Fit Controls (pyvaselli.autofit: grid scan of the top-layer d, "
-                                                     "then least squares)")
+fit_group: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Fit Controls")
+fit_group.setToolTip("pyvaselli.autofit: grid scan of the top-layer d, then least squares from the best minima")
 fit_form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
+fit_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
 fit_group.setLayout(fit_form)
 layout.addWidget(fit_group)
 d_min_spin = _spin(100.0, 0.0, 20000.0)
 d_max_spin = _spin(6000.0, 0.0, 20000.0)
 d_step_spin = _spin(1.0, 0.1, 100.0)
-fit_form.addRow("Top-layer d scan (nm):", _hbox("min", d_min_spin, "max", d_max_spin, "step", d_step_spin))
+fit_form.addRow("Top-layer d scan (nm):", _hbox("min", d_min_spin, "max", d_max_spin))
+fit_form.addRow("Scan step (nm):", d_step_spin)
 n_minima_spin: QtWidgets.QSpinBox = QtWidgets.QSpinBox()
 n_minima_spin.setRange(1, 50)
 n_minima_spin.setValue(6)
@@ -195,16 +212,19 @@ delta_mode_box.addItems(pv_autofit.DELTA_MODES)
 delta_mode_box.setToolTip("folded: fit N, C (Δ only known in 0–180°); full: fit N, C, S (retarder data, Δ sign "
                           "known); auto: full if AutoRetarder=1 or Δ outside 0–180°")
 fit_form.addRow("Δ mode:", delta_mode_box)
-free_a_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("free PMMA index (Cauchy A of the top layer)")
+free_a_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("free PMMA index (top-layer A)")
+free_a_box.setToolTip("also fit the Cauchy A of the top layer (CLI: --free n)")
 fit_form.addRow(free_a_box)
-cap_ox_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("cap oxidation (aSi_cap = d_cap0 − 0.44·SiO2_top)")
+cap_ox_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("cap oxidation")
+cap_ox_box.setToolTip("aSi_cap.d = d_cap0 − 0.44·SiO2_top.d, SiO2_top.d free (needs layers aSi_cap and SiO2_top)")
 cap0_spin = _spin(10.0, 0.0, 100.0, 2, 0.1)
 fit_form.addRow(_hbox(cap_ox_box, "d_cap0 (nm)", cap0_spin))
-calibrate_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("calibrate: top-layer Cauchy A, B, C free "
-                                                         "(then offers to save the material)")
+calibrate_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("calibrate (top-layer Cauchy A, B, C free)")
+calibrate_box.setToolTip("fit Cauchy A, B, C + d of the top layer, then offer to save the fitted material")
 fit_form.addRow(calibrate_box)
 depol_widget: QtWidgets.QWidget = QtWidgets.QWidget()
 depol_form: QtWidgets.QFormLayout = QtWidgets.QFormLayout(depol_widget)
+depol_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
 depol_form.setContentsMargins(0, 0, 0, 0)
 fit_form.addRow(depol_widget)
 
@@ -220,11 +240,13 @@ fit_row.addWidget(cancel_button)
 use_fitted_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Use fitted as start")
 use_fitted_button.setEnabled(False)
 fit_row.addWidget(use_fitted_button)
-fit_row.addWidget(progress_label, stretch=1)
 layout.addLayout(fit_row)
+progress_label.setWordWrap(True)
+layout.addWidget(progress_label)  # own line: keeps the control column narrow
 
 # Add save material button to main interface
-save_material_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Current Material (user materials dir)")
+save_material_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Current Material")
+save_material_button.setToolTip("writes the selected layer's material as YAML into the user materials dir")
 save_material_button.setStyleSheet("padding: 8px; font-size: 12px;")
 layout.addWidget(save_material_button)
 
@@ -286,8 +308,10 @@ def set_spec(spec: Dict[str, Any], key: str, text: str) -> None:
 
 
 def fit_label(fit: Optional[Dict[str, Any]]) -> QtWidgets.QLabel:
-    text = "" if fit is None else f"fit: {fit['value']:.6g}" + (f" ± {fit['err']:.2g}" if fit["err"] is not None else "")
+    text = "" if fit is None else f"fit: {fit['value']:.6g}" + (f"\u00a0±\u00a0{fit['err']:.2g}" if fit["err"] is not None else "")
     label = QtWidgets.QLabel(text)
+    label.setWordWrap(True)  # wraps ("fit:" above the value) instead of widening the control column
+    label.setMaximumWidth(label.fontMetrics().horizontalAdvance(text.removeprefix("fit: ")) + 12)
     if fit is not None:
         label.setStyleSheet("background-color: #C8E6C9; padding: 0 4px;")  # fitted value, not the start value
     return label
@@ -298,7 +322,9 @@ def param_row(spec: Dict[str, Any], fit: Optional[Dict[str, Any]] = None,
     """START value / min / max / vary editors that write straight into the parameter spec dict, then the last fit
     result (value ± error) next to them; the fit never overwrites the start values."""
     if expr:
-        return _hbox(f"= {expr}   (cap oxidation, read-only)", fit_label(fit))
+        expr_label = QtWidgets.QLabel(f"= {expr}   (cap oxidation, read-only)")
+        expr_label.setWordWrap(True)
+        return _hbox(expr_label, fit_label(fit))
     w = QtWidgets.QWidget()
     row = QtWidgets.QHBoxLayout(w)
     row.setContentsMargins(0, 0, 0, 0)
@@ -312,7 +338,7 @@ def param_row(spec: Dict[str, Any], fit: Optional[Dict[str, Any]] = None,
     vary.setChecked(spec["vary"])
     vary.toggled.connect(lambda on: spec.update(vary=on))
     row.addWidget(vary)
-    row.addWidget(fit_label(fit), stretch=3)
+    row.addWidget(fit_label(fit), stretch=1)
     return w
 
 
@@ -1053,7 +1079,32 @@ refresh_material_boxes()
 if preset_box.count():
     load_preset(preset_box.currentText())
 
+
+def save_settings(settings: Optional[QtCore.QSettings] = None) -> None:
+    """Remember window geometry/size and the splitter position (QSettings "pyvaselli"/"gui" by default)"""
+    s = settings or QtCore.QSettings(*SETTINGS)
+    s.setValue("geometry", main_window.saveGeometry())
+    s.setValue("size", main_window.size())
+    s.setValue("splitter", splitter.saveState())
+    s.sync()
+
+
+def restore_settings(settings: Optional[QtCore.QSettings] = None) -> None:
+    """Restore what save_settings stored; the window size is capped to the available screen"""
+    s = settings or QtCore.QSettings(*SETTINGS)
+    if s.value("geometry") is not None:
+        main_window.restoreGeometry(s.value("geometry"))
+    size = s.value("size")
+    if size is not None:
+        screen = app.primaryScreen().availableGeometry()
+        main_window.resize(min(size.width(), screen.width()), min(size.height(), screen.height()))
+    if s.value("splitter") is not None:
+        splitter.restoreState(s.value("splitter"))
+
+
 # Show the main window and start the Qt event loop (not on import, so the module can be tested headless)
 if __name__ == "__main__":
+    restore_settings()
+    app.aboutToQuit.connect(save_settings)
     main_window.show()
     app.exec()
