@@ -1,0 +1,12 @@
+# Material: Cobalt Iron (CoFe)
+# Complex refractive index at optical frequencies
+# Roughly constant: n=2.600+3.10j
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
+# Format: n0, n1, n2, k0, k1, k2
+# Note: This is a simplified model based on literature values.
+# Ferromagnetic layer commonly used in spin valves and magnetic sensors.
+# For accurate results, use wavelength-dependent optical data.
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+2.600000, 0.000000, 0.000000, 3.100000, 0.000000, 0.000000

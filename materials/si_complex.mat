@@ -1,0 +1,9 @@
+# Material: Silicon (Si)
+# Complex refractive index: n + i*k (wavelength-independent approximation)
+# n=3.882+0.019j at visible wavelengths
+# Note: For accurate wavelength-dependent dispersion, use tabulated data
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+# Format: n_real, n_imaginary
+3.882, 0.019

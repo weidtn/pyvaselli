@@ -1,0 +1,11 @@
+# Material: Copper (Cu)
+# Complex refractive index: n + i*k (wavelength-independent approximation)
+# Roughly constant across visible: n=0.270+3.40j
+# CAUTION: Metals have strong wavelength-dependent absorption.
+#        This model is valid only for narrow wavelength ranges.
+#        For multi-wavelength analysis, use Drude model or tabulated data.
+# Wavelength range: visible (approximate)
+# Created for PMMA Ellipsometry GUI
+
+# Format: n_real, n_imaginary
+0.270, 3.40

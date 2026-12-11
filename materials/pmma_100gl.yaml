@@ -1,0 +1,7 @@
+name: PMMA
+kind: cauchy
+A: 1.479618
+B: 0.0037891
+C: 7.97e-05
+comment: PMMA in anisole 100 g/L spun on Si, calibration fit of testdata/pmma_anisol_100gl.dat (WVASE 2025-07-23),
+  d = 871.5 nm, chi2_red = 0.19; Cauchy with lambda in um (B in um^2, C in um^4), k = 0

@@ -1,0 +1,16 @@
+# Material: Cobalt Iron (CoFe)
+# Dispersion: Drude model (free electron gas approximation)
+# Parameters: eps_inf (added separately), A (amplitude in eV²), gamma (damping in eV)
+# Note: CoFe is a ferromagnetic alloy; this is an approximation
+# Parameters estimated from optical data and similar transition metals:
+#   A = ωp² where ωp ≈ 6.8 eV → A ≈ 46.24 eV²
+#   gamma (damping) ≈ 0.10 eV (intermediate scattering rate)
+#   eps_inf = 1.5 (higher due to d-electron contributions)
+# For higher accuracy, consider using Lorentz + Drude combination to model
+# interband transitions around 2-3 eV
+# Wavelength range: visible - near-infrared
+# Created for PMMA Ellipsometry GUI
+
+# Format: A (eV²), gamma (eV)
+# Note: Add eps_inf = 1.5 when loading (e.g., DrudeEnergy(...) + 1.5)
+46.24, 0.10

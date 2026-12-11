@@ -1,0 +1,14 @@
+name: pmma_on_si
+comment: PMMA spun on a Si wafer with native oxide; used for the PMMA Cauchy calibration (--calibrate)
+ambient: 1.0
+substrate: Si
+layers:          # top (below air) -> bottom; the first layer is the thick one that is grid-scanned
+  - name: PMMA
+    material: PMMA
+    d: {value: 1000, min: 10, max: 10000, vary: true}
+  - name: SiO2
+    material: SiO2
+    d: 2.0       # native oxide, fixed
+depol:
+  sigma_d: {value: 1.0, min: 0, max: 200, vary: true}     # nm, thickness non-uniformity of PMMA
+  bandwidth: {value: 2.0, min: 0, max: 20, vary: true}    # nm, monochromator FWHM

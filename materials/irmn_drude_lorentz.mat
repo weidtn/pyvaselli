@@ -1,0 +1,17 @@
+# Material: Iridium Manganese (IrMn)
+# Dispersion: Drude + Lorentz model
+# Parameters:
+#   Drude component (free electrons):
+#     A_drude = 51.84 eV² (ωp = 7.2 eV)
+#     gamma_drude = 0.12 eV
+#   Lorentz component (interband transitions):
+#     A_lorentz = 2.0 eV²
+#     gamma_lorentz = 1.0 eV
+#     E0 (resonance energy) = 1.8 eV
+#   eps_inf = 1.5
+# Note: Approximation for antiferromagnetic IrMn alloy
+# Wavelength range: visible - near-infrared
+# Created for PMMA Ellipsometry GUI
+
+# Format: A_drude, gamma_drude, A_lorentz, gamma_lorentz, E0, eps_inf
+51.84, 0.12, 2.0, 1.0, 1.8, 1.5

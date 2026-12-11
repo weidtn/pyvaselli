@@ -1,0 +1,6 @@
+name: CoFe
+kind: emix
+a: Co
+b: Fe
+f: 0.7
+comment: Co70Fe30 approximated as linear permittivity mix f*eps_Co + (1-f)*eps_Fe (Johnson data)

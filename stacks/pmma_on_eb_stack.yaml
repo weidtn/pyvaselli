@@ -1,0 +1,31 @@
+name: pmma_on_eb_stack
+comment: >-
+  PMMA on the exchange-bias stripe chips 2023_0416/0418/0421. Sputter stack from the Z400-1 logs:
+  Si wafer / Cu 10 / IrMn 30 / CoFe 10 / Si 10 nm (amorphous cap, partly oxidised). IrMn uses Mn as stand-in.
+ambient: 1.0
+substrate: Si
+layers:
+  - name: PMMA
+    material: PMMA
+    d: {value: 2000, min: 10, max: 10000, vary: true}
+  - name: SiO2_top   # native oxide on the a-Si cap; degenerate with PMMA, fixed at 0 unless freed
+    material: SiO2
+    d: {value: 0.0, min: 0, max: 20, vary: false}
+  - name: aSi_cap
+    material: a-Si
+    d: {value: 10.0, min: 0, max: 20, vary: true}
+  - name: CoFe
+    material: CoFe
+    d: 10.0
+  - name: IrMn
+    material: IrMn
+    d: 30.0
+  - name: Cu
+    material: Cu
+    d: 10.0
+  - name: SiO2_bot   # native oxide on the wafer
+    material: SiO2
+    d: 2.0
+depol:
+  sigma_d: {value: 10.0, min: 0, max: 200, vary: true}
+  bandwidth: {value: 3.0, min: 0, max: 20, vary: true}

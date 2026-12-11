@@ -1,0 +1,5 @@
+name: Constant
+kind: constant
+n: 1.5
+k: 0.0
+comment: generic dispersion-free material n + ik; copy and edit, or free n/k in the stack

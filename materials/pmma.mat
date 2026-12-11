@@ -1,0 +1,8 @@
+# Material: PMMA
+# Constant refractive index n=1.49 (wavelength-independent)
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
+# Format: n0, n1, n2, k0, k1, k2
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+1.490000, 0.000000, 0.000000, 0.000000, 0.000000, 0.000000

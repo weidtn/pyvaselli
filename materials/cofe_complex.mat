@@ -1,0 +1,11 @@
+# Material: Cobalt Iron (CoFe)
+# Complex refractive index: n + i*k (wavelength-independent approximation)
+# Roughly constant: n=2.600+3.10j
+# Ferromagnetic layer commonly used in spin valves and magnetic sensors
+# CAUTION: This is a simplified model based on literature values.
+#        For accurate results, use wavelength-dependent optical data.
+# Wavelength range: visible (approximate)
+# Created for PMMA Ellipsometry GUI
+
+# Format: n_real, n_imaginary
+2.600, 3.10

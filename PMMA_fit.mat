@@ -1,0 +1,8 @@
+# Material: PMMA
+# Model Type: Cauchy
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
+# Format: n0, n1, n2, k0, k1, k2
+1.455770, 45.522346, 0.000000, 0.000000, 0.000000, 0.000000
+# Wavelength range: 200-2000 nm
+# Created with PMMA Ellipsometry GUI
+

@@ -1,0 +1,14 @@
+# Material: Iridium Manganese (IrMn)
+# Dispersion: Drude model (free electron gas approximation)
+# Parameters: eps_inf (added separately), A (amplitude in eV²), gamma (damping in eV)
+# Note: IrMn is an antiferromagnetic alloy; this is an approximation
+# Parameters estimated from optical data and similar metals:
+#   A = ωp² where ωp ≈ 7.2 eV → A ≈ 51.84 eV²
+#   gamma (damping) ≈ 0.12 eV (alloy has higher scattering than pure metals)
+#   eps_inf = 1.5 (higher due to d-electron contributions)
+# Wavelength range: visible - near-infrared
+# Created for PMMA Ellipsometry GUI
+
+# Format: A (eV²), gamma (eV)
+# Note: Add eps_inf = 1.5 when loading (e.g., DrudeEnergy(...) + 1.5)
+51.84, 0.12

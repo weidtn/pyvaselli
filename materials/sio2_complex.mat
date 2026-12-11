@@ -1,0 +1,8 @@
+# Material: Silicon Dioxide (SiO2)
+# Complex refractive index: n + i*k (wavelength-independent approximation)
+# Constant n=1.457, non-absorbing
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+# Format: n_real, n_imaginary
+1.457, 0.000

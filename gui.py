@@ -101,9 +101,6 @@ save_results_button.setStyleSheet("padding: 8px; font-size: 12px;")
 save_results_button.setEnabled(False)  # Disable until fit is complete
 layout.addWidget(save_results_button)
 
-# Show the main window
-main_window.show()
-
 # Enable antialiasing for prettier plots
 pg.setConfigOptions(antialias=True)
 
@@ -1161,6 +1158,49 @@ def build_model_from_layers(lbda: Any, angle: Any, params: Any) -> Any:
     
     return elli.Structure(elli.AIR, layer_objects, Si)
 
+# --- Auto fit: all logic lives in pyvaselli.autofit, this is only the button + result dialog ---
+from pathlib import Path
+from pyvaselli import autofit as pv_autofit, stack as pv_stack
+
+autofit_preset_box: QtWidgets.QComboBox = QtWidgets.QComboBox()
+autofit_preset_box.addItems(pv_stack.list_presets())
+autofit_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Auto fit (grid scan + least squares)")
+autofit_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
+autofit_row.addWidget(autofit_preset_box)
+autofit_row.addWidget(autofit_button)
+layout.insertLayout(layout.indexOf(fit_button) + 1, autofit_row)
+
+def run_auto_fit(path: Optional[str] = None, preset: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Auto-fit the loaded file with the selected stack preset, write results/ and show summary + plot."""
+    path = path or file_label.text().removeprefix("Loaded: ")
+    if not Path(path).is_file():
+        QtWidgets.QMessageBox.warning(main_window, "Auto fit", "Load a .dat file first")
+        return None
+    QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+    try:
+        res, fit_data = pv_autofit.run(path, preset or autofit_preset_box.currentText())
+        summary = pv_autofit.write_outputs(res, fit_data, "results")
+    except Exception as e:
+        QtWidgets.QMessageBox.warning(main_window, "Auto fit failed", str(e))
+        return None
+    finally:
+        QtWidgets.QApplication.restoreOverrideCursor()
+    print(summary)
+    dialog = QtWidgets.QDialog(main_window)
+    dialog.setWindowTitle(f"Auto fit: {Path(path).name}")
+    dialog_layout = QtWidgets.QVBoxLayout(dialog)
+    summary_label = QtWidgets.QLabel(summary)
+    summary_label.setWordWrap(True)
+    summary_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+    dialog_layout.addWidget(summary_label)
+    plot_label = QtWidgets.QLabel()
+    plot_label.setPixmap(QtGui.QPixmap(f"results/{Path(path).stem}.fit.png").scaledToHeight(800))
+    dialog_layout.addWidget(plot_label)
+    dialog.show()
+    return res
+
+autofit_button.clicked.connect(lambda: run_auto_fit())
+
 # Connect the buttons
 load_button.clicked.connect(load_data)
 fit_button.clicked.connect(perform_fit)
@@ -1180,5 +1220,7 @@ if layers and layer_list_widget.count() > 0:
     layer_list_widget.setCurrentRow(0)
     print(f"Automatically selected first layer: {layers[0]['id']}")
 
-# Start the Qt event loop
-app.exec()
+# Show the main window and start the Qt event loop (not on import, so the module can be tested headless)
+if __name__ == "__main__":
+    main_window.show()
+    app.exec()

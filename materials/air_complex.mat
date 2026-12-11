@@ -1,0 +1,8 @@
+# Material: Air
+# Dispersion: constant
+# Complex refractive index: n + i*k (wavelength-independent)
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+# Format: n_real, n_imaginary
+1.000, 0.000

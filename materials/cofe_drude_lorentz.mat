@@ -1,0 +1,18 @@
+# Material: Cobalt Iron (CoFe)
+# Dispersion: Drude + Lorentz model
+# Parameters:
+#   Drude component (free electrons):
+#     A_drude = 46.24 eV² (ωp = 6.8 eV)
+#     gamma_drude = 0.10 eV
+#   Lorentz component (interband transitions):
+#     A_lorentz = 2.5 eV²
+#     gamma_lorentz = 0.8 eV
+#     E0 (resonance energy) = 2.0 eV
+#   eps_inf = 1.5
+# Note: Approximation for ferromagnetic CoFe alloy
+# For most accurate results, use experimental optical data
+# Wavelength range: visible - near-infrared
+# Created for PMMA Ellipsometry GUI
+
+# Format: A_drude, gamma_drude, A_lorentz, gamma_lorentz, E0, eps_inf
+46.24, 0.10, 2.5, 0.8, 2.0, 1.5

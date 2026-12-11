@@ -1,0 +1,18 @@
+# Material: Copper (Cu)
+# Dispersion: Drude + Lorentz model (more accurate for metals)
+# Parameters:
+#   Drude component (free electrons):
+#     A_drude = 72.25 eV² (ωp = 8.5 eV)
+#     gamma_drude = 0.07 eV
+#   Lorentz component (interband transitions ~2.1 eV):
+#     A_lorentz = 1.5 eV²
+#     gamma_lorentz = 0.5 eV
+#     E0 (resonance energy) = 2.1 eV
+#   eps_inf = 1.0
+# Note: Lorentz accounts for interband transitions critical in visible range
+# Wavelength range: visible - near-infrared
+# Created for PMMA Ellipsometry GUI
+
+# Format: A_drude, gamma_drude, A_lorentz, gamma_lorentz, E0, eps_inf
+# Usage: (DrudeEnergy(A, gamma) + eps_inf) + LorentzEnergy(A, gamma, E0)
+72.25, 0.07, 1.5, 0.5, 2.1, 1.0

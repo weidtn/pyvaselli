@@ -1,0 +1,9 @@
+# Material: Silicon (Si)
+# Complex refractive index n=3.882+0.019j at visible wavelengths
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
+# Format: n0, n1, n2, k0, k1, k2
+# Note: This is a simplified model. For high-precision work, use wavelength-dependent data.
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+3.882000, 0.000000, 0.000000, 0.019000, 0.000000, 0.000000

@@ -1,0 +1,6 @@
+name: Cauchy
+kind: cauchy
+A: 1.5
+B: 0.004
+C: 0.0
+comment: generic transparent Cauchy layer (lambda in um); copy and edit, or free A/B/C in the stack

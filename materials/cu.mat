@@ -1,0 +1,11 @@
+# Material: Copper (Cu)
+# Complex refractive index at optical frequencies
+# Roughly constant across visible range: n=0.270+3.40j
+# Cauchy parameters: n0, n1, n2, k0, k1, k2
+# Format: n0, n1, n2, k0, k1, k2
+# Note: Copper is strongly absorbing. This is a simplified constant model.
+# For accurate results across wavelengths, use wavelength-dependent optical data.
+# Wavelength range: 200-2000 nm
+# Created for PMMA Ellipsometry GUI
+
+0.270000, 0.000000, 0.000000, 3.400000, 0.000000, 0.000000
