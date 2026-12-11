@@ -413,7 +413,7 @@ def update_layer_list() -> None:
     layer_list_widget.clear()
     
     # Add layers in reverse order (from substrate to air)
-    for layer in reversed(layers):
+    for layer in layers:
         layer_list_widget.addItem(f"Layer {layer['id']}: {layer['material']}")
     
     # Update stack visualization
@@ -423,21 +423,7 @@ def on_layer_reordered() -> None:
     """Update the layers list when items are reordered via drag and drop"""
     global layers
     
-    # Get the current order from the list widget
-    new_order = []
-    for i in range(layer_list_widget.count()):
-        item = layer_list_widget.item(i)
-        layer_text = item.text()
-        layer_id = int(layer_text.split(':')[0].split()[1])
-        
-        # Find the layer in the original layers list
-        for layer in layers:
-            if layer['id'] == layer_id:
-                new_order.append(layer)
-                break
-    
-    # Update the global layers list with the new order (reversed since we display from substrate to air)
-    layers = list(reversed(new_order))
+    # The list is displayed from bottom (substrate) to top (air)\n    # But the layers list is maintained in the exact same order as the UI list\n    # to keep things consistent. So we don't reverse it anymore when rebuilding the global list.\n    \n    # Get the current order from the list widget\n    new_order = []\n    for i in range(layer_list_widget.count()):\n        item = layer_list_widget.item(i)\n        layer_text = item.text()\n        layer_id = int(layer_text.split(':')[0].split()[1])\n        \n        # Find the layer in the original layers list\n        for layer in layers:\n            if layer['id'] == layer_id:\n                new_order.append(layer)\n                break\n    \n    # Update the global layers list with the new order (do NOT reverse it anymore!)\n    layers = new_order
     
     print(f"Layer order updated: {[layer['id'] for layer in layers]}")
     update_stack_visualization()
@@ -452,7 +438,7 @@ def update_stack_visualization() -> None:
     stack_parts = ["🟥 Substrate"]
     
     # Add layers in reverse order (from substrate to air)
-    for layer in reversed(layers):
+    for layer in layers:
         stack_parts.append(f"{layer['material']} ({layer['thickness']}nm)")
     
     stack_parts.append("Air 🟦")
@@ -807,7 +793,7 @@ def add_new_layer() -> None:
             print("Layer addition cancelled")
             return
         
-        # Try to load Cauchy parameters from the file
+    # Try to load Cauchy parameters from the file\n        try:\n            import os\n            # Clean up the name. material_name might just be the base file name.\n            material_name = os.path.basename(file_path).split('.')[0]
         try:
             # Read the material file and parse Cauchy parameters
             with open(file_path, 'r') as f:
@@ -1065,7 +1051,7 @@ def save_results() -> None:
             # Write layer stack information
             f.write("=== Layer Stack ===\n")
             if layers:
-                for layer in reversed(layers):  # From substrate to air
+                for layer in layers:  # From substrate to air
                     f.write(f"Layer {layer['id']}: {layer['material']} - {layer['thickness']} nm\n")
             else:
                 f.write("No layers in stack\n")
