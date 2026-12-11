@@ -9,6 +9,7 @@ A material is a plain dict with ``name``, ``kind``, ``comment`` and kind-specifi
 
 Numeric fields (A, B, C, n, k, f) are fit parameters (see ``PARAMS``).
 """
+import re
 from functools import cache
 from pathlib import Path
 
@@ -71,6 +72,36 @@ def save_material(mat, path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:
         yaml.safe_dump(mat, f, sort_keys=False, allow_unicode=True)
+
+
+def material_from_mat(path):
+    """Legacy GUI ``.mat`` file -> registry material named ``<file name>`` (e.g. ``pmma.mat``).
+
+    6 numbers ``n0, n1, n2, k0, k1, k2`` are pyElli ``Cauchy`` parameters (λ in nm: n = n0 + 100 n1/λ² + 1e7 n2/λ⁴),
+    i.e. A = n0, B = n1·1e-4 µm², C = n2·1e-5 µm⁴ for k = 0; dispersion-free n0 + i k0 becomes ``constant``.
+    2 numbers ``n, k`` (``*_complex.mat``) become ``constant``. Drude/Lorentz files are not supported."""
+    path = Path(path)
+    text = path.read_text(errors="replace")
+    head = " ".join(l for l in text.splitlines() if re.match(r"#\s*(dispersion|format):", l.strip(), re.I)).lower()
+    if any(w in head for w in ("drude", "lorentz", "gamma")):
+        raise ValueError(f"{path.name}: Drude/Lorentz .mat files are not supported, use a registry material "
+                         "(e.g. the tabulated metals in materials/*.yaml)")
+    line = next(l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#"))
+    v = [float(x) for x in line.split(",")]
+    comment = f"converted from legacy {path.name}"
+    base = {"name": path.name}
+    if len(v) == 2:
+        return base | {"kind": "constant", "n": v[0], "k": v[1], "comment": comment}
+    if len(v) != 6:
+        raise ValueError(f"{path.name}: expected 'n0, n1, n2, k0, k1, k2' or 'n, k', got {line.strip()!r}")
+    n0, n1, n2, k0, k1, k2 = v
+    if not (k0 or k1 or k2):
+        return base | {"kind": "cauchy", "A": n0, "B": n1 * 1e-4, "C": n2 * 1e-5,
+                       "comment": comment + " (pyElli Cauchy n0, n1, n2 -> A, B = n1*1e-4 um^2, C = n2*1e-5 um^4)"}
+    if not (n1 or n2 or k1 or k2):
+        return base | {"kind": "constant", "n": n0, "k": k0, "comment": comment}
+    raise ValueError(f"{path.name}: dispersive absorption (k1/k2 or k with n1/n2) is not representable; "
+                     "use a tabulated registry material")
 
 
 def load_registry(directory=MATERIALS_DIR):

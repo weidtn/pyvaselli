@@ -3,8 +3,8 @@
 Fitting of J.A. Woollam VASE data (WVASE32 `.dat` export) for resist layers (PMMA) on Si and on
 sputtered multilayer chips. Two parts:
 
-- `gui.py` — interactive pyqtgraph/pyElli GUI (load a `.dat`, build a Cauchy layer stack, fit with lmfit),
-  plus an **Auto fit** button that runs the automatic routine below.
+- `gui.py` — interactive pyqtgraph GUI: the layer table is a pyvaselli stack, **Start Fit** runs the automatic
+  fit below (the only fit routine; the old lmfit/elli path is gone).
 - `pyvaselli/` — GUI-independent package with the automatic fit (`pyvaselli-fit` command).
 
 ## Install
@@ -20,10 +20,35 @@ python3 -m venv ~/venvs/pyvaselli
 python gui.py
 ```
 
-*Load Data File* → choose a stack preset in the combo box next to **Auto fit** → click it. The fit runs
-(about 30–40 s, the window is busy meanwhile), writes `results/<file>.fit.json` / `.fit.png` and opens a
-window with the one-line summary and the plot. The manual layer editor works as before; existing `.mat`
-material files are still read by it.
+Everything the CLI can do is in the window (left: controls, right: plots and results):
+
+1. **Load Data File** — WVASE `.dat` via `pyvaselli.io.load_dat`; the label shows date, angles, λ range and
+   whether a retarder was used (full header in the tooltip).
+2. **Stack preset** — picking one loads `stacks/<name>.yaml` into the layer table (the first preset is loaded at
+   start). The table *is* the stack: it lists layers **bottom (substrate) → top (air)**, drag to reorder; the
+   stack files list them the other way round. Substrate is a registry material, ambient is air.
+   Select a layer to edit its name, material (dropdown = every `materials/*.yaml`) and parameters, each with
+   value / min / max / vary: `d` for all layers, plus A, B, C (λ in µm) for Cauchy materials and n, k for
+   constant ones. **Add Layer** puts a layer on top: a registry material (pick `Cauchy` for a new Cauchy model)
+   or a material file — `.yaml` or a legacy `.mat` (converted: pyElli Cauchy n0, n1, n2 → A = n0,
+   B = n1·1e-4 µm², C = n2·1e-5 µm⁴; dispersion-free n + ik → constant; Drude/Lorentz `.mat` are refused).
+   **Save Current Material** writes the selected layer's material with the table values as
+   `materials/<name>.yaml`; **Save Stack…** writes the table as a preset into `stacks/`.
+3. **Fit controls** — top-layer d scan range/step (100–6000/1 nm), grid minima kept/refined (6/4), wavelength
+   range, *free PMMA index* (Cauchy A of the top layer, `--free n`), *cap oxidation* (only if the stack has
+   `aSi_cap` and `SiO2_top`; d_cap0 editable, the resulting `expr` is shown read-only in the aSi_cap row),
+   *calibrate* (top-layer A, B, C free), σ_d and bandwidth rows. The table's vary/min/max are honoured.
+4. **Start Fit** — runs `pyvaselli.autofit` in a worker thread (~40 s for a full grid; the window stays usable),
+   progress "grid scan" / "refining k/N"; **Cancel** stops after the current stage.
+5. **Results** — fitted values go back into the table (green, with ± errors), Ψ and Δ (folded 0–180°) plots get
+   the model on a 1 nm grid for every angle, the third plot is χ²/N vs d from the grid scan (red dots: kept
+   minima, line: result), and the box below shows d ± err, χ²_red, dof, **flags** (at bound, undetermined,
+   ambiguous) and the candidate minima. After a calibration the GUI offers to save the fitted material to
+   `materials/`. **Save Results** asks for a directory and writes the CLI outputs (`<stem>.fit.json`,
+   `<stem>.fit.png`, `<stem>.material.yaml` for calibrations) plus `results_<stem>.txt` (stack, parameters,
+   data vs model table) and `results_<stem>.png` (the GUI plots).
+
+Scripted/headless use: `gui.run_auto_fit(path, preset, outdir="results")` loads, fits and saves the same way.
 
 ## Automatic fit (`pyvaselli-fit`)
 

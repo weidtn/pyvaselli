@@ -33,8 +33,15 @@ def cap_oxidation(params, cap0=10.0, cap="aSi_cap", oxide="SiO2_top"):
     params[f"{oxide}.d"]["vary"] = True
 
 
-def fit(data, stack, registry, params, d_range=(100.0, 6000.0), step=1.0, n_minima=6, n_refine=4, floor=0.01):
-    """Global + local fit. Returns a JSON-able result dict (without file/header info)."""
+class Cancelled(Exception):
+    """Raised by a ``progress`` callback to stop the fit between stages."""
+
+
+def fit(data, stack, registry, params, d_range=(100.0, 6000.0), step=1.0, n_minima=6, n_refine=4, floor=0.01,
+        progress=None):
+    """Global + local fit. Returns a JSON-able result dict (without file/header info).
+    ``progress(msg)`` is called before each stage ("grid scan", "refining k/N"); it may raise ``Cancelled``."""
+    progress = progress or (lambda msg: None)
     t0 = time.time()
     top = f"{stack['layers'][0]['name']}.d"
     names = [k for k, p in params.items() if p["vary"] and not p["expr"]]
@@ -55,6 +62,7 @@ def fit(data, stack, registry, params, d_range=(100.0, 6000.0), step=1.0, n_mini
     grid = None
     starts = [params[top]["value"]]
     if top in names:  # step 1: grid scan of the top-layer thickness, other parameters at start values
+        progress("grid scan")
         ds = np.arange(max(d_range[0], params[top]["min"]), min(d_range[1], params[top]["max"]) + step / 2, step)
         N, C = model(resolve(params), d_top=ds)
         chi = (((N - Nm[:, None]) / eN[:, None]) ** 2 + ((C - Cm[:, None]) / eC[:, None]) ** 2).sum(0)
@@ -64,7 +72,8 @@ def fit(data, stack, registry, params, d_range=(100.0, 6000.0), step=1.0, n_mini
         starts = [ds[i] for i in idx[:n_refine]] or [ds[np.argmin(chi)]]
 
     sols = []
-    for d0 in starts:  # step 2: bounded least squares from each start, all free parameters
+    for k, d0 in enumerate(starts):  # step 2: bounded least squares from each start, all free parameters
+        progress(f"refining {k + 1}/{len(starts)}")
         x0 = np.clip([d0 if k == top else params[k]["value"] for k in names], lo, hi)
         sol = least_squares(residuals, x0, bounds=(lo, hi), x_scale=[params[k]["scale"] for k in names])
         dof = len(sol.fun) - len(names)
@@ -106,14 +115,8 @@ def fit(data, stack, registry, params, d_range=(100.0, 6000.0), step=1.0, n_mini
             "runtime_s": time.time() - t0}
 
 
-def run(path, stack="pmma_on_eb_stack", registry=None, pmma=None, free_names=(), cap_ox=False, calibrate=False,
-        wlmin=None, wlmax=None, **fit_kw):
-    """Load a WVASE file, set up stack/parameters and fit. Returns (result, data)."""
-    registry = dict(registry or load_registry())
-    if pmma:
-        from .materials import load_material
-        registry["PMMA"] = load_material(pmma)
-    st = load_stack(stack) if isinstance(stack, (str, Path)) else stack
+def setup_params(st, registry, free_names=(), cap_ox=False, calibrate=False, cap0=10.0):
+    """Parameters of stack ``st`` with the fit options applied (calibration start, freed names, cap oxidation)."""
     params = parameters(st, registry)
     top_layer = st["layers"][0]
     if calibrate:
@@ -123,7 +126,20 @@ def run(path, stack="pmma_on_eb_stack", registry=None, pmma=None, free_names=(),
             params[f"{top_layer['name']}.{k}"].update(value=v, vary=True)
     free(params, free_names, top_layer["name"])
     if cap_ox:
-        cap_oxidation(params)
+        cap_oxidation(params, cap0)
+    return params
+
+
+def run(path, stack="pmma_on_eb_stack", registry=None, pmma=None, free_names=(), cap_ox=False, calibrate=False,
+        wlmin=None, wlmax=None, cap0=10.0, **fit_kw):
+    """Load a WVASE file, set up stack/parameters and fit. Returns (result, data)."""
+    registry = dict(registry or load_registry())
+    if pmma:
+        from .materials import load_material
+        registry["PMMA"] = load_material(pmma)
+    st = load_stack(stack) if isinstance(stack, (str, Path)) else stack
+    params = setup_params(st, registry, free_names, cap_ox, calibrate, cap0)
+    top_layer = st["layers"][0]
     data, head = load_dat(path, wlmin, wlmax)
     res = fit(data, st, registry, params, **fit_kw)
     used = {L["material"] for L in st["layers"]} | {st["substrate"]}
@@ -131,7 +147,7 @@ def run(path, stack="pmma_on_eb_stack", registry=None, pmma=None, free_names=(),
     res = {"file": str(path), "header": head, "wl_range": [float(data.wl.min()), float(data.wl.max())],
            "stack": st, "materials": {m: registry[m] for m in sorted(used)},
            "options": {"pmma": pmma and str(pmma), "free": list(free_names), "cap_oxidation": cap_ox,
-                       "calibrate": calibrate}} | res
+                       "cap0": cap0, "calibrate": calibrate}} | res
     if calibrate:
         res["material"] = calibrated_material(res, top_layer)
     return res, data
@@ -162,22 +178,31 @@ def summary(res):
     return " ".join(parts)
 
 
+def model_curves(res, data, registry=None, on_data=False):
+    """{angle: (wl, Ψ, Δ folded 0-180)} of the fitted model, on a 1 nm grid (or at the data wavelengths)."""
+    registry = registry or res["materials"]
+    vals = {k: v["value"] for k, v in res["params"].items()}
+    funcs, d_lower, d0 = optical_model(res["stack"], registry, vals)
+    wlf = np.arange(np.ceil(data.wl.min()), data.wl.max() + 0.01, 1.0)
+    out = {}
+    for a in sorted(data.ang.unique()):
+        wl = data.wl[data.ang == a].to_numpy() if on_data else wlf
+        N, C = model_NC(funcs, d_lower, d0, wl, np.radians(np.full_like(wl, a)), vals["sigma_d"], vals["bandwidth"])
+        N, C = N[:, 0], C[:, 0]
+        psi = 0.5 * np.degrees(np.arccos(np.clip(N, -1, 1)))
+        out[a] = wl, psi, np.degrees(np.arccos(np.clip(C / np.sqrt(np.clip(1 - N ** 2, 1e-9, None)), -1, 1)))
+    return out
+
+
 def plot(res, data, path, registry=None):
     """Ψ and folded Δ vs λ (model on a 1 nm grid, all angles) and χ²/N vs top-layer thickness."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    registry = registry or res["materials"]
     vals = {k: v["value"] for k, v in res["params"].items()}
-    funcs, d_lower, d0 = optical_model(res["stack"], registry, vals)
-    wlf = np.arange(np.ceil(data.wl.min()), data.wl.max() + 0.01, 1.0)
     fig, ax = plt.subplots(3, 1, figsize=(9, 10))
-    for i, a in enumerate(sorted(data.ang.unique())):
+    for i, (a, (wlf, psi, dl)) in enumerate(model_curves(res, data, registry).items()):
         sub = data[data.ang == a]
-        N, C = model_NC(funcs, d_lower, d0, wlf, np.radians(np.full_like(wlf, a)), vals["sigma_d"], vals["bandwidth"])
-        N, C = N[:, 0], C[:, 0]
-        psi = 0.5 * np.degrees(np.arccos(np.clip(N, -1, 1)))
-        dl = np.degrees(np.arccos(np.clip(C / np.sqrt(np.clip(1 - N ** 2, 1e-9, None)), -1, 1)))
         c = f"C{i}"
         ax[0].plot(wlf, psi, c, lw=0.8)
         ax[0].plot(sub.wl, sub.psi, "o", mfc="none", color=c, ms=4, label=f"{a:.0f}°")
