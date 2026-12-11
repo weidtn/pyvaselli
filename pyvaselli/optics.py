@@ -2,6 +2,8 @@
 
 Sign convention: ``rcoef`` returns rp with the OPPOSITE sign to WVASE/pyElli
 (r = (η0·B - C)/(η0·B + C) for both polarisations), hence ``-2X`` in ``model_NC`` and ``-rp/rs`` in ``psi_delta``. n = n' + ik (pyElli's Δ has the opposite sign of arg ρ here).
+With X + iY = rp·rs* of this solver: C = sin2Ψ·cosΔ = -2X/(|rs|²+|rp|²), S = sin2Ψ·sinΔ = +2Y/(|rs|²+|rp|²) with Δ in
+the WVASE/pyElli convention (checked against ``elli.Structure.evaluate`` incl. the sign of Δ, tests/test_optics.py).
 """
 import numpy as np
 
@@ -52,14 +54,15 @@ def psi_delta(rp, rs):
     return np.degrees(np.arctan(np.abs(rho))), -np.degrees(np.angle(rho))
 
 
-def model_NC(n_funcs, d_lower, d_top, wl, th, sig_d=0.0, bw_fwhm=0.0, chunk=2_000_000):
-    """Intensity-averaged N = cos2Ψ, C = sin2Ψ·cosΔ for many top-layer thicknesses at once.
+def model_NC(n_funcs, d_lower, d_top, wl, th, sig_d=0.0, bw_fwhm=0.0, chunk=2_000_000, full=False):
+    """Intensity-averaged N = cos2Ψ, C = sin2Ψ·cosΔ (and S = sin2Ψ·sinΔ if ``full``) for many top-layer
+    thicknesses at once.
 
     n_funcs : callables wl -> complex n for (ambient, top layer, lower layers..., substrate)
     d_lower : thicknesses of the layers below the top layer (nm)
     d_top   : array (G,) of top-layer thicknesses (nm), each averaged over a Gaussian of width sig_d
     wl, th  : data wavelengths (nm) and angles (rad), shape (Nd,); bw_fwhm = monochromator bandwidth (nm)
-    Returns N, C of shape (Nd, G). The lower stack is computed once and reused for every d_top.
+    Returns N, C (, S) of shape (Nd, G). The lower stack is computed once and reused for every d_top.
     """
     d_top = np.atleast_1d(np.asarray(d_top, float))
     wlq = wl[:, None, None] + bw_fwhm * FWHM_TO_SIGMA * GH_X[None, :, None]  # (Nd, 9, 1)
@@ -69,7 +72,7 @@ def model_NC(n_funcs, d_lower, d_top, wl, th, sig_d=0.0, bw_fwhm=0.0, chunk=2_00
         lower = _push(lower, f(wlq), d, s, wlq)
     n_top, n0 = n_funcs[1](wlq), n_funcs[0](wlq)
     w = GH_W[None, :, None, None] * GH_W[None, None, None, :]
-    N, C = np.empty((len(wl), len(d_top))), np.empty((len(wl), len(d_top)))
+    N, C, S = (np.empty((len(wl), len(d_top))) for _ in range(3))
     step = max(1, chunk // (len(wl) * 81))
     for i in range(0, len(d_top), step):
         dg = d_top[i:i + step]
@@ -79,6 +82,16 @@ def model_NC(n_funcs, d_lower, d_top, wl, th, sig_d=0.0, bw_fwhm=0.0, chunk=2_00
         rp, rs = rp.reshape(sh), rs.reshape(sh)
         Ip = (w * np.abs(rp) ** 2).sum((1, 3))
         Is = (w * np.abs(rs) ** 2).sum((1, 3))
-        X = (w * (rp * np.conj(rs)).real).sum((1, 3))
+        prs = rp * np.conj(rs)
+        X = (w * prs.real).sum((1, 3))
         N[:, i:i + step], C[:, i:i + step] = (Is - Ip) / (Is + Ip), -2 * X / (Is + Ip)
-    return N, C
+        if full:
+            S[:, i:i + step] = 2 * (w * prs.imag).sum((1, 3)) / (Is + Ip)
+    return (N, C, S) if full else (N, C)
+
+
+def pseudo(N, C, S):
+    """(C, S) rescaled so that N² + C² + S² = 1: what Ψ = ½·acos N, Δ = atan2(S, C) of depolarised light give back as
+    sin2Ψ·cosΔ, sin2Ψ·sinΔ. Used for retarder data, whose Ψ/Δ carry no depolarisation (assumption, see README)."""
+    f = np.sqrt(np.clip(1 - N ** 2, 0, None)) / np.maximum(np.hypot(C, S), 1e-12)
+    return C * f, S * f

@@ -1,4 +1,5 @@
-"""Layer stacks and their fit parameters, defined in YAML (see ``stacks/*.yaml``).
+"""Layer stacks and their fit parameters, defined in YAML (``stacks/*.yaml`` in the search path of
+``pyvaselli.paths``; a preset name is the file stem).
 
 A stack is a plain dict: ``name``, ``comment``, ``ambient`` (real n, default 1), ``substrate`` (material name),
 ``layers`` (top -> bottom, each ``name``, ``material``, ``d`` and optional material-parameter overrides) and
@@ -16,28 +17,38 @@ from types import SimpleNamespace
 import numpy as np
 import yaml
 
+from . import paths
 from .materials import PARAMS, refractive_index
 
-STACKS_DIR = Path(__file__).resolve().parents[1] / "stacks"  # shortcut: repo dir, needs an editable install
 BOUNDS = {"d": (0.0, 20000.0), "sigma_d": (0.0, 500.0), "bandwidth": (0.0, 30.0), "A": (1.0, 3.0),
           "B": (-0.1, 0.5), "C": (-0.05, 0.05), "n": (1.0, 6.0), "k": (0.0, 10.0), "f": (0.0, 1.0)}
 SCALE = {"d": 1.0, "sigma_d": 1.0, "bandwidth": 1.0, "A": 0.01, "B": 1e-3, "C": 1e-4, "n": 0.01, "k": 0.01,
          "f": 0.01}
 
 
-def load_stack(name_or_path):
-    """Preset name (file in ``stacks/``) or path to a stack YAML file."""
+def stack_file(name_or_path):
+    """Path of a preset (name in the search path) or of a stack YAML file."""
     p = Path(name_or_path)
     if not p.suffix:
-        p = STACKS_DIR / f"{name_or_path}.yaml"
+        p = stack_files().get(str(name_or_path), p)
     if not p.exists():
         raise FileNotFoundError(f"stack {name_or_path!r} not found (presets: {', '.join(list_presets())})")
-    with open(p) as f:
+    return p
+
+
+def load_stack(name_or_path):
+    """Preset name or path to a stack YAML file."""
+    with open(stack_file(name_or_path)) as f:
         return yaml.safe_load(f)
 
 
+def stack_files():
+    """{preset name: path} for the search path (user dirs override the bundled presets)."""
+    return paths.find("stacks", lambda p: p.stem)
+
+
 def list_presets():
-    return sorted(p.stem for p in STACKS_DIR.glob("*.yaml"))
+    return sorted(stack_files())
 
 
 def _param(spec, prop, default):

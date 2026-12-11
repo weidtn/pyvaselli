@@ -1,4 +1,5 @@
-"""Named, reusable optical materials stored as small YAML files in ``materials/``.
+"""Named, reusable optical materials stored as small YAML files in ``materials/`` dirs of the search path
+(``pyvaselli.paths``: $PYVASELLI_PATH, the user dir, the bundled defaults).
 
 A material is a plain dict with ``name``, ``kind``, ``comment`` and kind-specific fields:
 
@@ -16,7 +17,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-MATERIALS_DIR = Path(__file__).resolve().parents[1] / "materials"  # shortcut: repo dir, needs an editable install
+from . import paths
+
 RII_GRID = np.linspace(250, 1100, 851)  # nm, tabulated materials are interpolated on this grid
 PARAMS = {"cauchy": ("A", "B", "C"), "constant": ("n", "k"), "emix": ("f",), "rii": ()}
 
@@ -85,7 +87,7 @@ def material_from_mat(path):
     head = " ".join(l for l in text.splitlines() if re.match(r"#\s*(dispersion|format):", l.strip(), re.I)).lower()
     if any(w in head for w in ("drude", "lorentz", "gamma")):
         raise ValueError(f"{path.name}: Drude/Lorentz .mat files are not supported, use a registry material "
-                         "(e.g. the tabulated metals in materials/*.yaml)")
+                         "(e.g. the tabulated metals, pyvaselli-fit --list-materials)")
     line = next(l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#"))
     v = [float(x) for x in line.split(",")]
     comment = f"converted from legacy {path.name}"
@@ -104,6 +106,14 @@ def material_from_mat(path):
                      "use a tabulated registry material")
 
 
-def load_registry(directory=MATERIALS_DIR):
-    """All ``*.yaml`` materials in ``directory`` keyed by their ``name``."""
-    return {m["name"]: m for m in map(load_material, sorted(Path(directory).glob("*.yaml")))}
+def material_files():
+    """{name: path} of the material YAML used for every name in the search path (see ``pyvaselli.paths``)."""
+    return paths.find("materials", lambda p: load_material(p)["name"])
+
+
+def load_registry(directory=None):
+    """All materials keyed by their ``name``: from ``directory`` only, or from the search path (user dirs override
+    the bundled defaults)."""
+    if directory is not None:
+        return {m["name"]: m for m in map(load_material, sorted(Path(directory).glob("*.yaml")))}
+    return {name: load_material(p) for name, p in material_files().items()}

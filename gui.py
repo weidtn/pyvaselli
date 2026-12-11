@@ -7,7 +7,9 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "2")  # before numpy: the fit grid is elementwise, BLAS threads don't help
 
 import html
+import logging
 import re
+import shutil
 import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtWidgets, QtCore
@@ -16,6 +18,9 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 from pyvaselli import autofit as pv_autofit, stack as pv_stack, materials as pv_materials, gui_bridge as pv_bridge
+from pyvaselli import paths as pv_paths
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")  # e.g. which user file overrides a bundled default
 from pyvaselli.io import load_dat
 
 # Initialize the application
@@ -49,6 +54,9 @@ splitter.setStretchFactor(1, 1)
 splitter.setSizes([700, 800])
 
 # Plots: Ψ and folded Δ (data + model), χ² vs top-layer thickness from the grid scan
+legend_label: QtWidgets.QLabel = QtWidgets.QLabel("")  # legend outside the plots, so it never covers data
+legend_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+right_layout.addWidget(legend_label)
 plot_widget: pg.GraphicsLayoutWidget = pg.GraphicsLayoutWidget()
 right_layout.addWidget(plot_widget, stretch=1)
 plot_psi: pg.PlotItem = plot_widget.addPlot(title="Ψ (deg)")
@@ -59,7 +67,6 @@ plot_chi: pg.PlotItem = plot_widget.addPlot(title="χ²/N vs top-layer d (grid s
 plot_chi.setLogMode(y=True)
 for _p in (plot_psi, plot_delta):
     _p.setLabel("bottom", "wavelength (nm)")
-    _p.addLegend()
 results_label: QtWidgets.QLabel = QtWidgets.QLabel("No fit yet.")
 results_label.setWordWrap(True)
 results_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
@@ -84,6 +91,8 @@ preset_row.addWidget(QtWidgets.QLabel("Stack preset:"))
 preset_box: QtWidgets.QComboBox = QtWidgets.QComboBox()
 preset_box.addItems(pv_stack.list_presets())
 preset_row.addWidget(preset_box, stretch=1)
+reset_preset_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Reset to preset")
+preset_row.addWidget(reset_preset_button)
 save_stack_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Save Stack…")
 preset_row.addWidget(save_stack_button)
 layout.addLayout(preset_row)
@@ -181,6 +190,11 @@ fit_form.addRow("Grid minima:", _hbox("kept", n_minima_spin, "refined", n_refine
 wl_min_spin = _spin(0.0, 0.0, 5000.0)
 wl_max_spin = _spin(5000.0, 0.0, 5000.0)
 fit_form.addRow("Wavelength range (nm):", _hbox("min", wl_min_spin, "max", wl_max_spin))
+delta_mode_box: QtWidgets.QComboBox = QtWidgets.QComboBox()
+delta_mode_box.addItems(pv_autofit.DELTA_MODES)
+delta_mode_box.setToolTip("folded: fit N, C (Δ only known in 0–180°); full: fit N, C, S (retarder data, Δ sign "
+                          "known); auto: full if AutoRetarder=1 or Δ outside 0–180°")
+fit_form.addRow("Δ mode:", delta_mode_box)
 free_a_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("free PMMA index (Cauchy A of the top layer)")
 fit_form.addRow(free_a_box)
 cap_ox_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox("cap oxidation (aSi_cap = d_cap0 − 0.44·SiO2_top)")
@@ -203,11 +217,14 @@ progress_label: QtWidgets.QLabel = QtWidgets.QLabel("")
 fit_row: QtWidgets.QHBoxLayout = QtWidgets.QHBoxLayout()
 fit_row.addWidget(fit_button, stretch=1)
 fit_row.addWidget(cancel_button)
+use_fitted_button: QtWidgets.QPushButton = QtWidgets.QPushButton("Use fitted as start")
+use_fitted_button.setEnabled(False)
+fit_row.addWidget(use_fitted_button)
 fit_row.addWidget(progress_label, stretch=1)
 layout.addLayout(fit_row)
 
 # Add save material button to main interface
-save_material_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Current Material (materials/*.yaml)")
+save_material_button: QtWidgets.QPushButton = QtWidgets.QPushButton("💾 Save Current Material (user materials dir)")
 save_material_button.setStyleSheet("padding: 8px; font-size: 12px;")
 layout.addWidget(save_material_button)
 
@@ -228,7 +245,7 @@ registry: Dict[str, Dict[str, Any]] = pv_materials.load_registry()
 layers: List[Dict[str, Any]] = []  # bottom (substrate) -> top (air), same order as the list widget
 depol: Dict[str, Dict[str, Any]] = {}
 stack_meta: Dict[str, str] = {"name": "custom", "comment": ""}
-fit_errors: Dict[str, float] = {}
+fitted: Dict[str, Dict[str, Any]] = {}  # last fit: name -> result param (free/expr only); the table keeps start values
 fit_result: Optional[Dict[str, Any]] = None
 fit_data: Optional[Any] = None
 fit_worker: Optional["FitWorker"] = None
@@ -244,6 +261,17 @@ def warn(title: str, msg: str) -> None:
     QtWidgets.QMessageBox.warning(main_window, title, msg)
 
 
+def fit_shown() -> bool:
+    return bool(fit_result) and fit_result["file"] == data_path
+
+
+def delta_mode() -> str:
+    """Δ display mode: that of the fit of the loaded file, else the Δ-mode combo resolved for the loaded data"""
+    if fit_shown():
+        return fit_result["delta_mode"]
+    return pv_autofit.resolve_delta_mode(delta_mode_box.currentText(), data, header) if data is not None else "folded"
+
+
 def fold(delta: Any) -> Any:
     """Δ folded into 0–180° (identity for retarder-less data, which WVASE already reports there)."""
     return np.degrees(np.arccos(np.cos(np.radians(np.asarray(delta, float)))))
@@ -257,10 +285,20 @@ def set_spec(spec: Dict[str, Any], key: str, text: str) -> None:
     update_layer_texts()
 
 
-def param_row(spec: Dict[str, Any], err: Optional[float] = None, expr: Optional[str] = None) -> QtWidgets.QWidget:
-    """value (± fit error) / min / max / vary editors that write straight into the parameter spec dict."""
+def fit_label(fit: Optional[Dict[str, Any]]) -> QtWidgets.QLabel:
+    text = "" if fit is None else f"fit: {fit['value']:.6g}" + (f" ± {fit['err']:.2g}" if fit["err"] is not None else "")
+    label = QtWidgets.QLabel(text)
+    if fit is not None:
+        label.setStyleSheet("background-color: #C8E6C9; padding: 0 4px;")  # fitted value, not the start value
+    return label
+
+
+def param_row(spec: Dict[str, Any], fit: Optional[Dict[str, Any]] = None,
+              expr: Optional[str] = None) -> QtWidgets.QWidget:
+    """START value / min / max / vary editors that write straight into the parameter spec dict, then the last fit
+    result (value ± error) next to them; the fit never overwrites the start values."""
     if expr:
-        return _hbox(f"= {expr}   (cap oxidation, read-only)")
+        return _hbox(f"= {expr}   (cap oxidation, read-only)", fit_label(fit))
     w = QtWidgets.QWidget()
     row = QtWidgets.QHBoxLayout(w)
     row.setContentsMargins(0, 0, 0, 0)
@@ -270,13 +308,11 @@ def param_row(spec: Dict[str, Any], err: Optional[float] = None, expr: Optional[
         edit = QtWidgets.QLineEdit(f"{spec[key]:.8g}")
         edit.textEdited.connect(lambda text, k=key: set_spec(spec, k, text))
         row.addWidget(edit, stretch=3 if key == "value" else 2)
-        if key == "value" and err is not None:
-            edit.setStyleSheet("background-color: #C8E6C9;")  # fitted value
-            row.addWidget(QtWidgets.QLabel(f"± {err:.3g}"))
     vary = QtWidgets.QCheckBox("Vary")
     vary.setChecked(spec["vary"])
     vary.toggled.connect(lambda on: spec.update(vary=on))
     row.addWidget(vary)
+    row.addWidget(fit_label(fit), stretch=3)
     return w
 
 
@@ -286,9 +322,11 @@ def clear_form(form: QtWidgets.QFormLayout) -> None:
 
 
 def layer_text(layer: Dict[str, Any]) -> str:
-    err = fit_errors.get(f"{layer['name']}.d")
-    return (f"{layer['name']}: {layer['material']}, d = {layer['params']['d']['value']:.1f}"
-            + (f" ± {err:.2g}" if err is not None else "") + " nm")
+    start, fit = layer["params"]["d"]["value"], fitted.get(f"{layer['name']}.d")
+    if fit is None:
+        return f"{layer['name']}: {layer['material']}, d = {start:.1f} nm"
+    err = f" ± {fit['err']:.2g}" if fit["err"] is not None else ""
+    return f"{layer['name']}: {layer['material']}, d = {fit['value']:.1f}{err} nm (fit; start {start:.1f})"
 
 
 def update_layer_texts() -> None:
@@ -322,7 +360,8 @@ def param_options() -> Dict[str, Any]:
 def fit_options() -> Dict[str, Any]:
     return param_options() | {
         "wlmin": wl_min_spin.value(), "wlmax": wl_max_spin.value(), "d_range": (d_min_spin.value(), d_max_spin.value()),
-        "step": d_step_spin.value(), "n_minima": n_minima_spin.value(), "n_refine": n_refine_spin.value()}
+        "step": d_step_spin.value(), "n_minima": n_minima_spin.value(), "n_refine": n_refine_spin.value(),
+        "delta_mode": delta_mode_box.currentText()}
 
 
 def effective_params() -> Dict[str, Any]:
@@ -357,7 +396,7 @@ def refresh_fit_controls() -> None:
 def update_depol_rows() -> None:
     clear_form(depol_form)
     for k in pv_bridge.DEPOL:
-        depol_form.addRow(PARAM_LABELS[k] + ":", param_row(depol[k], fit_errors.get(k)))
+        depol_form.addRow(PARAM_LABELS[k] + ":", param_row(depol[k], fitted.get(k)))
 
 
 def load_data(path: Optional[str] = None) -> None:
@@ -379,7 +418,8 @@ def load_data(path: Optional[str] = None) -> None:
         return
     data_path = str(path)
     angles = ", ".join(f"{a:g}°" for a in sorted(data.ang.unique()))
-    retarder = ("AutoRetarder=1 (Δ shown folded)" if header["auto_retarder"]
+    retarder = ("Δ known on the full circle (AutoRetarder=1 or Δ outside 0–180°): Δ mode auto fits "
+                "N, C, S = sin2Ψ·sinΔ" if pv_autofit.full_delta(data, header)
                 else "AutoRetarder=0: Δ only known in 0–180°, fit in N = cos2Ψ, C = sin2Ψ·cosΔ")
     file_label.setText(f"Loaded: {data_path}\n{header.get('date', '?')} | {angles} | "
                        f"{data.wl.min():.0f}–{data.wl.max():.0f} nm | {len(data)} points | {retarder}")
@@ -388,21 +428,28 @@ def load_data(path: Optional[str] = None) -> None:
     wl_min_spin.setValue(data.wl.min())
     wl_max_spin.setValue(data.wl.max())
     print(f"Data loaded from {data_path}")
+    clear_fitted()  # the shown fit belongs to the previous file
     plot_data()
     check_layer_stack()
 
 
 def plot_data() -> None:
-    """Plot the data (Ψ, folded Δ, one colour per angle)"""
+    """Plot the data (Ψ, Δ folded 0–180 or unfolded in Δ mode full, one colour per angle)"""
     for plot in (plot_psi, plot_delta, plot_chi):
         plot.clear()
+    full = delta_mode() == "full"
+    plot_delta.setTitle("Δ (deg), full circle (fit in N, C, S)" if full else "Δ folded 0–180 (deg)")
     if data is None:
+        legend_label.setText("")
         return
+    legend = []
     for i, (angle, sub) in enumerate(data.groupby("ang")):
         c = COLORS[i % len(COLORS)]
+        legend.append(f"<span style='color:{c}; font-weight:bold'>● {angle:g}°</span>")
         kw = dict(pen=None, symbol="o", symbolSize=5, symbolPen=c, symbolBrush=None, name=f"data {angle:g}°")
         plot_psi.plot(sub.wl.to_numpy(), sub.psi.to_numpy(), **kw)
-        plot_delta.plot(sub.wl.to_numpy(), fold(sub.delta), **kw)
+        plot_delta.plot(sub.wl.to_numpy(), sub.delta.to_numpy() if full else fold(sub.delta), **kw)
+    legend_label.setText(" &nbsp; ".join(legend) + " &nbsp; — circles: data, lines: model")
 
 
 def plot_fit() -> None:
@@ -411,10 +458,10 @@ def plot_fit() -> None:
     for i, (angle, (wl, psi, delta)) in enumerate(pv_autofit.model_curves(fit_result, fit_data).items()):
         pen = pg.mkPen(COLORS[i % len(COLORS)], width=2)
         plot_psi.plot(wl, psi, pen=pen, name=f"model {angle:g}°")
-        plot_delta.plot(wl, delta, pen=pen, name=f"model {angle:g}°")
+        plot_delta.plot(wl, pv_autofit.break_wraps(delta), pen=pen, name=f"model {angle:g}°", connect="finite")
     grid, top = fit_result["grid"], fit_result["top"]
     if grid:
-        n = 2 * fit_result["npoints"]
+        n = len(fit_result["components"]) * fit_result["npoints"]
         plot_chi.plot(grid["d"], np.asarray(grid["chi2"]) / n, pen=pg.mkPen("k", width=1))
         m = np.asarray(grid["minima"])
         plot_chi.plot(m[:, 0], m[:, 1] / n, pen=None, symbol="o", symbolBrush="r", symbolSize=7)
@@ -428,6 +475,7 @@ def show_results() -> None:
     p, top = res["params"], res["top"]
     lines = [f"<span style='font-size:15pt'><b>{top} = {p[top]['value']:.1f} ± {p[top]['err'] or 0:.2g} nm</b>"
              f" &nbsp; χ²<sub>red</sub> = {res['chi2r']:.4g} &nbsp; dof = {res['dof']}</span>"
+             f" &nbsp; Δ mode {res['delta_mode']} (fit in {', '.join(res['components'])})"
              f" &nbsp; ({html.escape(Path(res['file']).name)}, stack {html.escape(res['stack']['name'])}, "
              f"{res['npoints']} points, {res['runtime_s']:.0f} s)"]
     if res["flags"]:
@@ -534,7 +582,7 @@ def on_layer_selected() -> None:
             continue  # ε-mix ratio is a material property; only d is shown for tabulated/mixed materials
         name = f"{layer['name']}.{prop}"
         params_form.addRow(PARAM_LABELS.get(prop, prop) + ":",
-                           param_row(spec, fit_errors.get(name), eff.get(name, {}).get("expr")))
+                           param_row(spec, fitted.get(name), eff.get(name, {}).get("expr")))
 
 
 def rename_layer(layer: Dict[str, Any], new: str) -> None:
@@ -631,7 +679,7 @@ def add_new_layer() -> None:
         file_path, _ = file_dialog.getOpenFileName(
             main_window,
             "Select Material File",
-            str(pv_materials.MATERIALS_DIR),
+            str(pv_paths.save_dir("materials")),
             "Material Files (*.yaml *.mat);;All Files (*)"
         )
 
@@ -657,12 +705,28 @@ def add_new_layer() -> None:
     choice_dialog.exec()
 
 
+def confirm_replace(path: Path, what: str, other: Any = None) -> bool:
+    """Ask before overwriting ``path`` (the old file is kept as <name>.yaml.bak, one generation) or before shadowing
+    ``other`` (the same name defined elsewhere). True = go on and write."""
+    if path.exists():
+        msg = f"{path} already exists.\nOverwrite it? The old file is kept as {path.name}.bak."
+    elif other and Path(str(other)) != path:
+        msg = f"{what} is already defined in {other}.\nSave {path} anyway? It will override that definition."
+    else:
+        return True
+    if QtWidgets.QMessageBox.question(main_window, f"Save {what}", msg) != QtWidgets.QMessageBox.StandardButton.Yes:
+        set_status(f"Not saved: {path}")
+        return False
+    if path.exists():
+        shutil.copy2(path, path.with_name(path.name + ".bak"))
+    return True
+
+
 def write_material(mat: Dict[str, Any], path: Any) -> Optional[Path]:
-    """Write a registry material YAML (refuses to shadow an existing material) and refresh the dropdowns"""
+    """Write a registry material YAML (after confirmation if it overwrites or shadows one) and refresh dropdowns"""
     path = Path(path)
-    if mat["name"] in registry or path.exists():
-        warn("Save material", f"A material named {mat['name']!r} or the file {path} already exists; "
-                              "choose another name.")
+    other = pv_materials.material_files().get(mat["name"]) or ("this session" if mat["name"] in registry else None)
+    if not confirm_replace(path, f"material {mat['name']!r}", other):
         return None
     pv_materials.save_material(mat, path)
     registry[mat["name"]] = mat
@@ -673,7 +737,7 @@ def write_material(mat: Dict[str, Any], path: Any) -> Optional[Path]:
 
 
 def save_current_material(name: Optional[str] = None) -> Optional[Path]:
-    """Save the selected layer's material with the table's parameter values as materials/<name>.yaml"""
+    """Save the selected layer's material with the table's (start) values as <user materials dir>/<name>.yaml"""
     layer = selected_layer()
     if layer is None:
         warn("No Layer Selected", "Please select a layer to save its material parameters.")
@@ -682,31 +746,34 @@ def save_current_material(name: Optional[str] = None) -> Optional[Path]:
     mat.update({prop: spec["value"] for prop, spec in layer["params"].items() if prop != "d"})
     if name is None:
         name, ok = QtWidgets.QInputDialog.getText(main_window, "Save Material",
-                                                  "Material name (saved as materials/<name>.yaml):",
+                                                  f"Material name (saved as {pv_paths.save_dir('materials')}"
+                                                  "/<name>.yaml):",
                                                   text=f"{layer['material'].removesuffix('.mat')}_{layer['name']}")
         if not ok or not name.strip():
             return None
     name = name.strip()
     mat["comment"] = f"{mat.get('comment', '')} | saved from GUI layer {layer['name']}".strip(" |")
-    return write_material(mat | {"name": name}, pv_materials.MATERIALS_DIR / f"{name}.yaml")
+    return write_material(mat | {"name": name}, pv_paths.save_dir("materials") / f"{name}.yaml")
 
 
 def save_fitted_material(path: Optional[str] = None) -> Optional[Path]:
-    """Save the material of the last calibration fit (name = file stem), default directory materials/"""
+    """Save the material of the last calibration fit (name = file stem), default directory: user materials dir"""
     if not fit_result or "material" not in fit_result:
         return None
     mat = fit_result["material"]
     if not path:
         path, _ = QtWidgets.QFileDialog.getSaveFileName(main_window, "Save fitted material",
-                                                        str(pv_materials.MATERIALS_DIR / f"{mat['name']}.yaml"),
-                                                        "Material YAML (*.yaml)")
+                                                        str(pv_paths.save_dir("materials") / f"{mat['name']}.yaml"),
+                                                        "Material YAML (*.yaml)",
+                                                        options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
     if not path:
         return None
     return write_material(mat | {"name": Path(path).stem}, path)
 
 
 def load_preset(name: str) -> None:
-    """Load stacks/<name>.yaml into the table (and the σ_d/bandwidth rows)"""
+    """Load preset <name> into the table (and the σ_d/bandwidth rows) = reset the start values. The last fit stays
+    shown next to them if it is the same stack."""
     try:
         st = pv_stack.load_stack(name)
         new_layers, substrate, new_depol = pv_bridge.layers_from_stack(st, registry)
@@ -716,8 +783,9 @@ def load_preset(name: str) -> None:
     layers[:] = new_layers
     depol.clear()
     depol.update(new_depol)
+    if st.get("name", name) != stack_meta["name"]:
+        clear_fitted()
     stack_meta.update(name=st.get("name", name), comment=st.get("comment", ""))
-    fit_errors.clear()
     substrate_box.setCurrentText(substrate)
     preset_box.setCurrentText(name)
     update_depol_rows()
@@ -726,7 +794,7 @@ def load_preset(name: str) -> None:
 
 
 def save_stack_preset(path: Optional[str] = None) -> Optional[str]:
-    """Write the table as a stack preset YAML (default directory stacks/) and refresh the preset list"""
+    """Write the table as a stack preset YAML (default: user stacks dir) and refresh the preset list"""
     try:
         st = current_stack()
     except ValueError as e:
@@ -734,13 +802,16 @@ def save_stack_preset(path: Optional[str] = None) -> Optional[str]:
         return None
     unsaved = sorted(({L["material"] for L in st["layers"]} | {st["substrate"]}) - set(pv_materials.load_registry()))
     if unsaved:
-        warn("Save stack", f"Save these materials to materials/ first (Save Current Material): {', '.join(unsaved)}")
+        warn("Save stack", f"Save these materials first (Save Current Material): {', '.join(unsaved)}")
         return None
     if not path:
         path, _ = QtWidgets.QFileDialog.getSaveFileName(main_window, "Save stack preset",
-                                                        str(pv_stack.STACKS_DIR / f"{stack_meta['name']}.yaml"),
-                                                        "Stack YAML (*.yaml)")
+                                                        str(pv_paths.save_dir("stacks") / f"{stack_meta['name']}.yaml"),
+                                                        "Stack YAML (*.yaml)",
+                                                        options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
     if not path:
+        return None
+    if not confirm_replace(Path(path), f"stack {Path(path).stem!r}", pv_stack.stack_files().get(Path(path).stem)):
         return None
     st["name"] = stack_meta["name"] = Path(path).stem
     pv_bridge.save_stack(st, path)
@@ -749,6 +820,30 @@ def save_stack_preset(path: Optional[str] = None) -> Optional[str]:
     preset_box.setCurrentText(st["name"])
     set_status(f"Stack saved to {path}")
     return str(path)
+
+
+def clear_fitted() -> None:
+    fitted.clear()
+    use_fitted_button.setEnabled(False)
+    update_depol_rows()
+    update_layer_list()
+
+
+def use_fitted_as_start() -> None:
+    """Copy the last fit's values into the start values of the table (min/max/vary unchanged)"""
+    named = {f"{L['name']}.{prop}": spec for L in layers for prop, spec in L["params"].items()} | depol
+    for k, v in fitted.items():
+        if k in named:
+            named[k]["value"] = v["value"]
+    update_depol_rows()
+    update_layer_list()
+    set_status(f"Fitted values copied to the start values: {', '.join(k for k in fitted if k in named)}")
+
+
+def reset_to_preset() -> None:
+    """Start values back to the selected preset"""
+    if preset_box.currentText():
+        load_preset(preset_box.currentText())
 
 
 class FitWorker(QtCore.QThread):
@@ -822,18 +917,13 @@ def on_fit_failed(msg: str) -> None:
 
 
 def on_fit_done(result: Any) -> None:
-    """Write the fitted values (+ errors) back into the table and show plots, flags and candidates"""
+    """Show the fitted values (+ errors) next to the start values (which stay unchanged), plots, flags, candidates"""
     global fit_result, fit_data
     fit_result, fit_data = result
     _fit_finished(f"✔ fit done in {fit_result['runtime_s']:.0f} s")
-    p = fit_result["params"]
-    fit_errors.clear()
-    named = [(f"{L['name']}.{prop}", spec) for L in layers for prop, spec in L["params"].items()]
-    for k, spec in named + list(depol.items()):
-        if k in p:
-            spec["value"] = p[k]["value"]
-            if p[k]["err"] is not None:
-                fit_errors[k] = p[k]["err"]
+    fitted.clear()
+    fitted.update({k: v for k, v in fit_result["params"].items() if k in fit_result["free"] or v["expr"]})
+    use_fitted_button.setEnabled(True)
     update_depol_rows()
     update_layer_list()
     plot_fit()
@@ -842,7 +932,7 @@ def on_fit_done(result: Any) -> None:
     print(pv_autofit.summary(fit_result))
     if "material" in fit_result and QtWidgets.QMessageBox.question(
             main_window, "Calibration done",
-            f"Save the fitted material {fit_result['material']['name']} (A, B, C) to materials/?"
+            f"Save the fitted material {fit_result['material']['name']} (A, B, C) to the user materials dir?"
             + ("\n\nFLAGS: " + "; ".join(fit_result["flags"]) if fit_result["flags"] else "")
     ) == QtWidgets.QMessageBox.StandardButton.Yes:
         save_fitted_material()
@@ -893,8 +983,9 @@ def save_results(outdir: Optional[str] = None) -> None:
             # Write layer stack information
             f.write("=== Layer Stack ===\n")
             f.write(f"Substrate: {fit_result['stack']['substrate']}\n")
-            for layer in layers:  # From substrate to air
-                f.write(f"{layer['name']}: {layer['material']} - {layer['params']['d']['value']:.3f} nm\n")
+            for layer in reversed(fit_result["stack"]["layers"]):  # From substrate to air, fitted values
+                d = fit_result["params"][f"{layer['name']}.d"]["value"]
+                f.write(f"{layer['name']}: {layer['material']} - {d:.3f} nm\n")
             f.write("\n")
 
             # Write fit parameters
@@ -905,12 +996,13 @@ def save_results(outdir: Optional[str] = None) -> None:
             f.write(f"chi2_red: {fit_result['chi2r']:.6g}, dof: {fit_result['dof']}\n")
             f.write(f"flags: {'; '.join(fit_result['flags']) or 'none'}\n\n")
 
-            # Write data and fit results (model Δ folded 0-180)
+            # Write data and fit results (model Δ folded 0-180, or full circle in Δ mode full)
             f.write("=== Data and Fit Results ===\n")
             for angle, (wl, psi, delta) in pv_autofit.model_curves(fit_result, fit_data, on_data=True).items():
                 sub = fit_data[fit_data.ang == angle]
                 f.write(f"\nAngle: {angle:g}°\n")
-                f.write("Wavelength(nm)    Psi_Data    Psi_Fit    Delta_Data    Delta_Fit(folded)\n")
+                f.write("Wavelength(nm)    Psi_Data    Psi_Fit    Delta_Data    "
+                        f"Delta_Fit({fit_result['delta_mode']})\n")
                 for row in zip(wl, sub.psi, psi, sub.delta, delta):
                     f.write("{:.2f}    {:.6f}    {:.6f}    {:.6f}    {:.6f}\n".format(*row))
         save_plots_as_png(out / f"results_{stem}.png")
@@ -939,7 +1031,10 @@ def remove_selected_layer() -> None:
 load_button.clicked.connect(lambda: load_data())
 fit_button.clicked.connect(start_fit)
 cancel_button.clicked.connect(cancel_fit)
-preset_box.textActivated.connect(load_preset)
+preset_box.textActivated.connect(load_preset)  # selecting the same preset again resets the start values
+reset_preset_button.clicked.connect(lambda: reset_to_preset())
+use_fitted_button.clicked.connect(lambda: use_fitted_as_start())
+delta_mode_box.currentTextChanged.connect(lambda _: None if fit_shown() else plot_data())
 save_stack_button.clicked.connect(lambda: save_stack_preset())
 substrate_box.currentTextChanged.connect(lambda _: update_stack_visualization())
 for _box in (free_a_box, cap_ox_box, calibrate_box):

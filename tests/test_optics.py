@@ -37,3 +37,19 @@ def test_model_nc_without_depolarisation_is_plain_rcoef():
         psi, delta = np.radians(psi_delta(rp, rs))
         assert np.allclose(N[:, g], np.cos(2 * psi), atol=1e-12)
         assert np.allclose(C[:, g], np.sin(2 * psi) * np.cos(delta), atol=1e-12)
+
+
+def test_full_delta_sign_matches_elli():
+    """S = sin2Ψ·sinΔ from model_NC(full=True): Δ = atan2(S, C) equals elli's Δ including its sign, for an absorbing
+    stack where Δ is clearly negative at some wavelengths and clearly positive at others."""
+    sub, ox, cu = _mat("Si", "Green-2008"), _mat("SiO2", "Malitson"), _mat("Cu", "Johnson")
+    res = elli.Structure(elli.AIR, [elli.Layer(ox, 500.0), elli.Layer(cu, 10.0)], sub).evaluate(WL, 70.0)
+    ref = (res.delta + 180) % 360 - 180
+    assert ref.min() < -30 and ref.max() > 30
+    n = [lambda w: np.ones_like(w) + 0j] + [lambda w, m=m: m.get_refractive_index(w.ravel())[:, 0, 0].reshape(w.shape)
+                                            for m in (ox, cu, sub)]
+    N, C, S = (x[:, 0] for x in model_NC(n, [10.0], [500.0], WL, np.radians(np.full_like(WL, 70.0)), full=True))
+    delta = np.degrees(np.arctan2(S, C))
+    assert np.max(np.abs((delta - ref + 180) % 360 - 180)) < 1e-6
+    assert np.max(np.abs(0.5 * np.degrees(np.arccos(N)) - res.psi)) < 1e-6
+    assert np.all(np.sign(delta[np.abs(ref) > 5]) == np.sign(ref[np.abs(ref) > 5]))

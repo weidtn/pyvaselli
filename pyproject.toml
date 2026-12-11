@@ -36,6 +36,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["pyvaselli"]
 
+[tool.setuptools.package-data]
+pyvaselli = ["data/materials/*.yaml", "data/stacks/*.yaml"]  # bundled default materials and stack presets
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: full grid scan + refinement fits (about 1 min each)"]
